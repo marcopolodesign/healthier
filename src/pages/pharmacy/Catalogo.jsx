@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { UploadSimple, DownloadSimple, ShoppingBag, Lock, ImageBroken, X, Camera, CircleNotch } from '@phosphor-icons/react'
+import { UploadSimple, DownloadSimple, ShoppingBag, Lock, ImageBroken, X, Camera, CircleNotch, Sparkle, Check } from '@phosphor-icons/react'
 import { pharmacyAdminService, PRODUCT_IMAGE_MAX_BYTES } from '../../services/pharmacyAdminService'
 import { parseCatalogFile, validateRows, buildCatalogWorkbook, PRESCRIPTION_TYPE_LABELS } from '../../lib/pharmacyExcel'
 import { toast } from '../../components/Toast'
@@ -40,7 +40,7 @@ function useEstadoFotos(products, aProbar) {
 function Miniatura({ product, estado, onFalla, onSubir, subiendo }) {
   const sinFoto = estado === 'falta' || estado === 'rota'
   const accion = sinFoto ? 'Subir foto' : 'Cambiar foto'
-  const detalle = estado === 'rota' ? 'La foto no carga (el link está roto). ' : estado === 'falta' ? 'Este producto no tiene foto. ' : ''
+  const detalle = estado === 'rota' ? 'La foto no carga (el link está roto). ' : estado === 'falta' ? 'Sin foto: los pacientes no lo ven. ' : ''
   return (
     <button
       type="button"
@@ -83,6 +83,8 @@ export default function PharmacyCatalog({ profile }) {
   const [soloSinFoto, setSoloSinFoto] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [cuantos, setCuantos] = useState(FILAS)
+  // Necesidades que puso la regla automática y la farmacia todavía no revisó (migración 248).
+  const [soloRevisar, setSoloRevisar] = useState(false)
   const [loading, setLoading] = useState(true)
   const [preview, setPreview] = useState(null) // { validRows, errors }
   const [importing, setImporting] = useState(false)
@@ -107,7 +109,7 @@ export default function PharmacyCatalog({ profile }) {
     if (!q) return products
     return products.filter(p => p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q))
   }, [products, busqueda])
-  useEffect(() => { setCuantos(FILAS) }, [busqueda, soloSinFoto])
+  useEffect(() => { setCuantos(FILAS) }, [busqueda, soloSinFoto, soloRevisar])
   const [enPantalla, setEnPantalla] = useState([])
   const [estadoFotos, marcarRota] = useEstadoFotos(products, enPantalla)
   const revisando = enPantalla.some(p => p.imageUrl && !estadoFotos[p.id])
@@ -115,7 +117,10 @@ export default function PharmacyCatalog({ profile }) {
     () => buscados.filter(p => estadoFotos[p.id] === 'falta' || estadoFotos[p.id] === 'rota'),
     [buscados, estadoFotos],
   )
-  const base = soloSinFoto && sinFoto.length > 0 ? sinFoto : buscados
+  const aRevisar = useMemo(() => buscados.filter(p => p.necesidadOrigen === 'auto'), [buscados])
+  const base = soloRevisar && aRevisar.length > 0 ? aRevisar
+    : soloSinFoto && sinFoto.length > 0 ? sinFoto
+    : buscados
   const visibles = useMemo(() => base.slice(0, cuantos), [base, cuantos])
   useEffect(() => { setEnPantalla(visibles) }, [visibles])
 
@@ -138,13 +143,25 @@ export default function PharmacyCatalog({ profile }) {
 
   // La necesidad define en qué foto del mosaico del paciente aparece el
   // producto (además de su categoría). Vacía = sólo en su categoría.
+  // Cambiarla a mano la deja revisada: la regla automática no la pisa más.
   const cambiarNecesidad = async (product, necesidad) => {
-    const antes = product.necesidad ?? null
-    setProducts(prev => prev.map(p => (p.id === product.id ? { ...p, necesidad: necesidad || null } : p)))
+    const antes = { necesidad: product.necesidad ?? null, necesidadOrigen: product.necesidadOrigen ?? null }
+    setProducts(prev => prev.map(p => (p.id === product.id ? { ...p, necesidad: necesidad || null, necesidadOrigen: 'farmacia' } : p)))
     try {
       await pharmacyAdminService.setNecesidad(product.id, necesidad)
     } catch (err) {
-      setProducts(prev => prev.map(p => (p.id === product.id ? { ...p, necesidad: antes } : p)))
+      setProducts(prev => prev.map(p => (p.id === product.id ? { ...p, ...antes } : p)))
+      toast.error(err?.message || String(err))
+    }
+  }
+
+  // La necesidad que puso la regla está bien: queda revisada sin cambiarla.
+  const confirmarNecesidad = async (product) => {
+    setProducts(prev => prev.map(p => (p.id === product.id ? { ...p, necesidadOrigen: 'farmacia' } : p)))
+    try {
+      await pharmacyAdminService.confirmarNecesidad(product.id)
+    } catch (err) {
+      setProducts(prev => prev.map(p => (p.id === product.id ? { ...p, necesidadOrigen: 'auto' } : p)))
       toast.error(err?.message || String(err))
     }
   }
@@ -203,7 +220,7 @@ export default function PharmacyCatalog({ profile }) {
       if (summary.errors?.length) {
         toast.error(`Importación parcial: ${base}. ${summary.errors.length} con error — ${summary.errors[0]}`)
       } else {
-        toast.success(`Importación completa: ${base}`)
+        toast.success(`Importación completa: ${base}.${summary.inserted ? ' Cargá las fotos: los productos sin foto no se muestran a los pacientes.' : ''}`)
       }
       setPreview(null)
       load()
@@ -267,7 +284,7 @@ export default function PharmacyCatalog({ profile }) {
           ) : sinFoto.length === 0 ? null : (
             <button
               type="button"
-              onClick={() => setSoloSinFoto(v => !v)}
+              onClick={() => { setSoloSinFoto(v => !v); setSoloRevisar(false) }}
               aria-pressed={soloSinFoto}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
                 soloSinFoto
@@ -281,8 +298,31 @@ export default function PharmacyCatalog({ profile }) {
               {soloSinFoto && <X className="h-3.5 w-3.5" />}
             </button>
           )}
-          {soloSinFoto && (
+          {sinFoto.length > 0 && (
+            <span className="text-sm text-text-secondary">Los productos sin foto no se muestran a los pacientes.</span>
+          )}
+          {aRevisar.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { setSoloRevisar(v => !v); setSoloSinFoto(false) }}
+              aria-pressed={soloRevisar}
+              title="Healthier les asignó la necesidad (Dolor y fiebre, Resfrío y alergia…) según el nombre. Confirmala o cambiala."
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                soloRevisar
+                  ? 'bg-brand text-white border-brand'
+                  : 'bg-bg-secondary text-text-primary border-border-default hover:bg-bg-surface'
+              }`}
+            >
+              <Sparkle className="h-4 w-4" />
+              {aRevisar.length} producto{aRevisar.length !== 1 ? 's' : ''} para revisar su necesidad
+              {soloRevisar && <X className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          {soloSinFoto && !soloRevisar && (
             <span className="text-sm text-text-tertiary">Mostrando sólo los productos sin foto</span>
+          )}
+          {soloRevisar && (
+            <span className="text-sm text-text-tertiary">Mostrando sólo las necesidades puestas automáticamente</span>
           )}
         </div>
       )}
@@ -333,15 +373,30 @@ export default function PharmacyCatalog({ profile }) {
                   <td className="table-cell">{p.stockQuantity}</td>
                   <td className="table-cell max-sm:hidden">{PRESCRIPTION_TYPE_LABELS[p.prescriptionType] ?? PRESCRIPTION_TYPE_LABELS.venta_libre}</td>
                   <td className="table-cell max-lg:hidden">
-                    <select
-                      value={p.necesidad ?? ''}
-                      onChange={e => cambiarNecesidad(p, e.target.value)}
-                      aria-label={`Necesidad de ${p.name}`}
-                      className="form-select text-sm py-1.5 min-w-[10rem]"
-                    >
-                      <option value="">—</option>
-                      {NECESIDADES.map(n => <option key={n.id} value={n.id}>{n.label}</option>)}
-                    </select>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={p.necesidad ?? ''}
+                        onChange={e => cambiarNecesidad(p, e.target.value)}
+                        aria-label={`Necesidad de ${p.name}`}
+                        className="form-select text-sm py-1.5 min-w-[10rem]"
+                      >
+                        <option value="">—</option>
+                        {NECESIDADES.map(n => <option key={n.id} value={n.id}>{n.label}</option>)}
+                      </select>
+                      {/* Puesta por la regla automática y sin revisar: se confirma
+                          con un toque o se cambia en el selector. */}
+                      {p.necesidadOrigen === 'auto' && (
+                        <button
+                          type="button"
+                          onClick={() => confirmarNecesidad(p)}
+                          aria-label={`Confirmar la necesidad de ${p.name}`}
+                          title="La puso Healthier según el nombre. Confirmala si está bien."
+                          className="inline-flex items-center gap-1 shrink-0 rounded-full bg-brand-muted text-brand-hover px-2.5 py-1 text-xs font-semibold hover:bg-brand hover:text-white transition-colors"
+                        >
+                          <Check className="h-3.5 w-3.5" weight="bold" /> Confirmar
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

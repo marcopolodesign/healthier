@@ -96,7 +96,7 @@ async function abrirHoja(page, busqueda = 'amoxicilina 500') {
   await page.goto(`${BASE}/paciente/documentos`)
   await page.getByText('Farmacia', { exact: true }).first().click()
   await page.waitForURL(/\/paciente\/farmacia/, { timeout: 15000 })
-  const buscar = page.getByPlaceholder('Buscar productos…')
+  const buscar = page.getByPlaceholder('Buscar en la farmacia')
   await buscar.click()
   await buscar.pressSequentially(busqueda, { delay: 30 })
   await page.waitForTimeout(1500)

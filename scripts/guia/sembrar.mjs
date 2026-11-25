@@ -682,6 +682,8 @@ async function sembrarFarmacia() {
       in_stock: true, featured: true, medication_match: null, sku: 'A1D0-004', presentation: 'Frasco x 60 cápsulas', stock_quantity: 40,
       pharmacy_id: PHARMACY_ID, prescription_type: 'venta_libre' },
   ]
+  // Sin foto no se ven en la farmacia del paciente (2026-12-23): llevan la genérica de su categoría.
+  for (const p of productos) p.image_url = db.storage.from('pharmacy-products').getPublicUrl(`categorias/${p.category}-640.jpg`).data.publicUrl
   ins('pharmacy_products', productos)
 
   // Productos que ya existen en el catálogo (se leen, no se tocan).

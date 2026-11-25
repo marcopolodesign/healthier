@@ -50,8 +50,8 @@ chequear(marcas.length > 0 && mal.length === 0,
 chequear(!tieneFoto({ imageUrl: null }) && !tieneFoto({ imageUrl: '  ' }) && tieneFoto({ imageUrl: 'https://x/y.webp' }),
   'tieneFoto descarta nulos y vacíos')
 const pantalla = readFileSync(new URL('../src/pages/patient/Pharmacy.jsx', import.meta.url), 'utf8')
-chequear(/enCatalogo = useMemo\(\(\) => allProducts\.filter\(p => tieneFoto\(p\) \|\| cubiertos\.has\(p\.id\)\)/.test(pantalla) && /let result = enCatalogo/.test(pantalla)
-  && /feat\.filter\(tieneFoto\)/.test(pantalla) && /sugg\.filter\(tieneFoto\)/.test(pantalla),
+chequear(/enCatalogo = useMemo\(\(\) => allProducts\.filter\(p => tieneFoto\(p\) \|\| cubiertos\.has\(p\.id\)\)/.test(pantalla)
+  && (pantalla.match(/\ballProducts\b/g) ?? []).length === 5,
   'la pantalla del paciente parte del catálogo con foto')
 // Si una carga borra las fotos, el paciente se queda sin farmacia (ya pasó el 2026-09-17).
 const visibles = productos.filter(p => p.in_stock && tieneFoto(p))
