@@ -142,10 +142,10 @@ export const TOMAS = [
       await clic(p, p.getByRole('button', { name: /Amigo Peludo/ }), 1200) },
     marcas: [[1, txt('Mora', '*').last().locator('xpath=ancestor::div[2]')], [2, txt('Agregar mascota', 'button')]] },
   { id: 'pac-farmacia', quien: PAC, movil: true, url: '/paciente/farmacia', espera: 2500, marcas: [
-      [1, css('input[placeholder="Buscar un medicamento"]')], [2, txt('Recetado por tu médico', 'p')], [3, txt('Agregar al pedido', 'button').or(css('button[aria-label^="Agregar"]'))], [4, txt('Mis pedidos', 'button,a')]] },
+      [1, css('input[placeholder="Buscar en la farmacia"]')], [2, txt('Recetado por tu médico', 'p')], [3, txt('Agregar al pedido', 'button').or(css('button[aria-label^="Agregar"]'))], [4, txt('Mis pedidos', 'button,a')]] },
   // paciente@ no tiene receta de atorvastatina: el producto muestra "Pedir receta".
   { id: 'pac-pedir-receta', quien: 'paciente@healthier.app', movil: true, url: '/paciente/farmacia', espera: 2500, pasos: async (p) => {
-      const buscar = p.locator('input[placeholder^="Buscar productos"]').first()
+      const buscar = p.locator('input[placeholder="Buscar en la farmacia"]').first()
       await buscar.click()
       await buscar.pressSequentially('atorvastatina', { delay: 30 })
       await esperar(p, 1500)
@@ -265,7 +265,7 @@ export const TOMAS = [
       await subir(p, p.locator('input[placeholder="----"]'), 320) },
     marcas: [[1, css('input[placeholder="----"]').locator('xpath=ancestor::*[contains(@class,"card")][1]')]] },
   { id: 'far-catalogo', quien: FARMACIA, url: '/farmacia/catalogo', espera: 3000, marcas: [
-      [1, css('h1:has-text("Catálogo")')], [2, txt('Exportar Excel', 'button')], [3, txt('Importar Excel', 'button')], [4, css('table')], [5, css('button[aria-pressed]')], [6, css('button[aria-label^="Subir foto de"], button[aria-label^="Cambiar foto de"]')]] },
+      [1, css('h1:has-text("Catálogo")')], [2, txt('Exportar Excel', 'button')], [3, txt('Importar Excel', 'button')], [4, css('table')], [5, css('button[aria-pressed]')], [6, css('button[aria-label^="Subir foto de"], button[aria-label^="Cambiar foto de"]')], [7, txt('para revisar su necesidad', 'button')], [8, css('button[aria-label^="Confirmar la necesidad de"]')]] },
   { id: 'far-configuracion', quien: FARMACIA, url: '/farmacia/configuracion', espera: 2000, marcas: [
       [1, txt('Mercado Pago', 'h2').locator('xpath=ancestor::*[contains(@class,"card")][1]')], [2, txt('Datos de la farmacia', 'h2').locator('xpath=ancestor::*[contains(@class,"card")][1]')], [3, txt('Guardar', 'button')]] },
 
