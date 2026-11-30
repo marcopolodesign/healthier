@@ -1090,17 +1090,29 @@ async function notifyPharmacyMatch(supabase: any, med: any) {
   const patientId = med.patient?.id
   if (!medicationName || !patientId) return
 
-  const { data: products, error } = await supabase
-    .from('pharmacy_products')
-    .select('id, name, medication_match')
-    .eq('in_stock', true)
-    .not('medication_match', 'is', null)
-
-  if (error || !products?.length) return
+  // De a páginas: PostgREST corta en 1.000 filas y el catálogo de Berutti
+  // tiene ~3.400 (2026-11-30). Sin esto el aviso miraba 1.000 al azar.
+  // deno-lint-ignore no-explicit-any
+  const products: any[] = []
+  for (;;) {
+    const desde = products.length
+    const { data, error } = await supabase
+      .from('pharmacy_products')
+      .select('id, name, medication_match')
+      .eq('in_stock', true)
+      .not('medication_match', 'is', null)
+      .order('id')
+      .range(desde, desde + 999)
+    if (error) return
+    if (!data?.length) break
+    products.push(...data)
+  }
+  if (!products.length) return
 
   const needle = medicationName.toLowerCase()
+  // Palabras de menos de 4 letras ("gel", "sol") matchean cualquier cosa.
   const match = products.find((p: { medication_match: string }) =>
-    p.medication_match.split(',').some(kw => needle.includes(kw.trim().toLowerCase()))
+    p.medication_match.split(',').some(kw => kw.trim().length >= 4 && needle.includes(kw.trim().toLowerCase()))
   )
   if (!match) return
 

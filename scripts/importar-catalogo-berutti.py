@@ -26,6 +26,11 @@ BUCKET = 'pharmacy-products'
 GRUPOS = {'MEDICINAL': ('receta', 'clinica'), 'VENTA LIBRE': ('venta_libre', 'clinica'),
           'NUTRICIONAL': ('venta_libre', 'nutricion')}
 STOCK = 20
+# Primera palabra del nombre que NO sirve para cruzar con una receta (es la forma,
+# no la droga ni la marca). Ver medication_match más abajo.
+NO_MATCHEAN = {'crema', 'gel', 'gotas', 'jarabe', 'jbe', 'sol', 'solucion', 'susp', 'suspension',
+               'comp', 'caps', 'ung', 'unguento', 'pomada', 'locion', 'spray', 'polvo', 'sobres',
+               'vitamina', 'vit', 'ampollas', 'amp', 'colirio', 'oft', 'parches', 'shampoo', 'emulsion'}
 
 
 def env(path):
@@ -61,6 +66,15 @@ class Api:
     def __init__(self, url, key):
         self.url, self.key = url.rstrip('/'), key
 
+    def todo(self, path):
+        """GET paginado: PostgREST corta cada respuesta en 1.000 filas."""
+        filas = []
+        while True:
+            pagina = self.req('GET', path, headers={'Range-Unit': 'items', 'Range': f'{len(filas)}-{len(filas) + 999}'})
+            if not pagina:
+                return filas
+            filas.extend(pagina)
+
     def req(self, method, path, body=None, headers=None, raw=None):
         h = {'apikey': self.key, 'Authorization': f'Bearer {self.key}'}
         h.update(headers or {})
@@ -85,7 +99,9 @@ def leer_excel(carpeta):
         if g not in GRUPOS:
             continue
         for r in list(ws.iter_rows(values_only=True))[1:]:
-            if not r or not r[1]:
+            # Sin precio no se puede vender: se descarta antes de deduplicar, así
+            # una copia con precio en otra hoja no se pierde.
+            if not r or not r[1] or r[3] in (None, ''):
                 continue
             n = norm(r[1])
             if n in vistos:
@@ -114,13 +130,26 @@ def a_webp(src, cache):
     return h, dst
 
 
+def match_de(grupo, nombre):
+    """Con qué palabra se cruza el producto con una receta (rcta-issue y la 214).
+
+    Sólo los medicinales, y sólo con la marca (primera palabra) cuando es una
+    marca de verdad: el resto (venta libre, nutricional) no se receta, y una
+    palabra genérica ("crema", "vitamina") cruzaría con cualquier receta.
+    """
+    if grupo != 'MEDICINAL':
+        return None
+    w = nombre.split(' ')[0].lower()
+    return w if len(w) >= 4 and w.isalpha() and w not in NO_MATCHEAN else None
+
+
 def main():
     amb, carpeta = sys.argv[1], sys.argv[2]
     seco = '--seco' in sys.argv
     api = Api(*credenciales(amb))
     filas = leer_excel(carpeta)
     fotos = indice_fotos(carpeta)
-    existentes = api.req('GET', f'/rest/v1/pharmacy_products?select=id,name,price,image_url&pharmacy_id=eq.{PHARMACY_ID}&limit=20000')
+    existentes = api.todo(f'/rest/v1/pharmacy_products?select=id,name,price,image_url&pharmacy_id=eq.{PHARMACY_ID}&order=id')
     por_nombre = {norm(p['name']): p for p in existentes}
     print(f'{amb}: Excel {len(filas)} (sin perfumería), en la base {len(existentes)}')
 
@@ -128,24 +157,26 @@ def main():
     os.makedirs(cache, exist_ok=True)
     public = f'{api.url}/storage/v1/object/public/{BUCKET}/'
 
-    def foto_url(f):
-        if not f['foto']:
-            return None
-        src = fotos.get(unicodedata.normalize('NFC', str(f['foto'])).upper())
-        if not src:
-            return None
+    def origen(f):
+        return fotos.get(unicodedata.normalize('NFC', str(f['foto'])).upper()) if f['foto'] else None
+
+    # Cada foto se convierte y se sube UNA vez (dos productos pueden compartirla;
+    # convertirla en dos hilos a la vez dejaba subir un archivo a medio escribir).
+    def subir(src):
         h, dst = a_webp(src, cache)
         path = f'berutti/{h}.webp'
         if not seco:
             api.req('POST', f'/storage/v1/object/{BUCKET}/{path}', raw=open(dst, 'rb').read(),
                     headers={'Content-Type': 'image/webp', 'x-upsert': 'true', 'Cache-Control': 'max-age=31536000'})
-        return public + path
+        return src, public + path
 
+    unicos = sorted({o for o in map(origen, filas) if o})
     with ThreadPoolExecutor(12) as ex:
-        urls = list(ex.map(foto_url, filas))
+        url_de = dict(ex.map(subir, unicos))
+    urls = [url_de.get(origen(f)) for f in filas]
 
     # sku es único en la base: un código de barras repetido (en el Excel o ya cargado) va sin sku
-    skus = {s['sku'] for s in api.req('GET', '/rest/v1/pharmacy_products?select=sku&sku=not.is.null&limit=20000')}
+    skus = {s['sku'] for s in api.todo('/rest/v1/pharmacy_products?select=sku&sku=not.is.null&order=id')}
     nuevos, updates = [], []
     for f, url in zip(filas, urls):
         precio = float(f['precio']) if f['precio'] not in (None, '') else None
@@ -159,8 +190,6 @@ def main():
             if cambio:
                 updates.append((p['id'], cambio))
             continue
-        if not precio:
-            continue  # sin precio no se puede vender
         tipo, cat = GRUPOS[f['grupo']]
         nombre = titulo(f['nombre'])
         sku = f['ean'] if f['ean'] and f['ean'] not in skus else None
@@ -168,7 +197,7 @@ def main():
             skus.add(sku)
         nuevos.append(dict(pharmacy_id=PHARMACY_ID, sku=sku, name=nombre, description=titulo(f['lab']) if f['lab'] else None,
                            category=cat, price=precio, image_url=url, stock_quantity=STOCK,
-                           prescription_type=tipo, medication_match=nombre.split(' ')[0].lower()))
+                           prescription_type=tipo, medication_match=match_de(f['grupo'], nombre)))
 
     print(f'nuevos {len(nuevos)} (con foto {sum(1 for n in nuevos if n["image_url"])}), a actualizar {len(updates)}')
     if seco:
@@ -179,7 +208,7 @@ def main():
     with ThreadPoolExecutor(10) as ex:
         list(ex.map(lambda u: api.req('PATCH', f'/rest/v1/pharmacy_products?id=eq.{u[0]}', u[1],
                                       headers={'Prefer': 'return=minimal'}), updates))
-    total = api.req('GET', f'/rest/v1/pharmacy_products?select=id&pharmacy_id=eq.{PHARMACY_ID}&limit=20000')
+    total = api.todo(f'/rest/v1/pharmacy_products?select=id&pharmacy_id=eq.{PHARMACY_ID}&order=id')
     print(f'listo: {len(total)} productos en la base')
 
 

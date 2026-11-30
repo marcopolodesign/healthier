@@ -250,9 +250,7 @@ export default function PharmacyCatalog({ profile }) {
           />
           {revisando && sinFoto.length === 0 ? (
             <span className="text-sm text-text-tertiary">Revisando fotos…</span>
-          ) : sinFoto.length === 0 ? (
-            <span className="text-sm text-text-secondary">Todos los productos tienen foto</span>
-          ) : (
+          ) : sinFoto.length === 0 ? null : (
             <button
               type="button"
               onClick={() => setSoloSinFoto(v => !v)}
@@ -285,6 +283,9 @@ export default function PharmacyCatalog({ profile }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
+          {visibles.length === 0 && (
+            <p className="text-center py-12 text-text-secondary">No encontramos productos para "{busqueda}"</p>
+          )}
           <table className="w-full">
             <thead>
               <tr>
