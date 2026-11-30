@@ -11,11 +11,13 @@ import { formatARS } from '../../lib/format'
 // vacío. Cada producto queda en 'ok', 'rota' o 'falta' (sin link); mientras
 // carga no tiene entrada. El resultado se guarda por URL: cuando la farmacia
 // sube una foto nueva sólo se prueba ésa, no el catálogo entero.
-function useEstadoFotos(products) {
+// Con el catálogo completo (~3.400 productos) se prueban sólo las fotos de
+// las filas que están en pantalla (`aProbar`): bajar todas eran ~50 MB.
+function useEstadoFotos(products, aProbar) {
   const [porUrl, setPorUrl] = useState({})
   const probadas = useRef(new Set())
   useEffect(() => {
-    for (const p of products) {
+    for (const p of aProbar) {
       const url = p.imageUrl
       if (!url || probadas.current.has(url)) continue
       probadas.current.add(url)
@@ -24,7 +26,7 @@ function useEstadoFotos(products) {
       img.onerror = () => setPorUrl(prev => ({ ...prev, [url]: 'rota' }))
       img.src = url
     }
-  }, [products])
+  }, [aProbar])
   const estado = useMemo(() => {
     const e = {}
     for (const p of products) e[p.id] = p.imageUrl ? porUrl[p.imageUrl] : 'falta'
@@ -73,9 +75,13 @@ function Miniatura({ product, estado, onFalla, onSubir, subiendo }) {
   )
 }
 
+const FILAS = 50
+
 export default function PharmacyCatalog({ profile }) {
   const [products, setProducts] = useState([])
   const [soloSinFoto, setSoloSinFoto] = useState(false)
+  const [busqueda, setBusqueda] = useState('')
+  const [cuantos, setCuantos] = useState(FILAS)
   const [loading, setLoading] = useState(true)
   const [preview, setPreview] = useState(null) // { validRows, errors }
   const [importing, setImporting] = useState(false)
@@ -95,13 +101,22 @@ export default function PharmacyCatalog({ profile }) {
   }
   useEffect(() => { load() }, [])
 
-  const [estadoFotos, marcarRota] = useEstadoFotos(products)
-  const revisando = products.some(p => !estadoFotos[p.id])
+  const buscados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase()
+    if (!q) return products
+    return products.filter(p => p.name.toLowerCase().includes(q) || (p.sku ?? '').toLowerCase().includes(q))
+  }, [products, busqueda])
+  useEffect(() => { setCuantos(FILAS) }, [busqueda, soloSinFoto])
+  const [enPantalla, setEnPantalla] = useState([])
+  const [estadoFotos, marcarRota] = useEstadoFotos(products, enPantalla)
+  const revisando = enPantalla.some(p => p.imageUrl && !estadoFotos[p.id])
   const sinFoto = useMemo(
-    () => products.filter(p => estadoFotos[p.id] === 'falta' || estadoFotos[p.id] === 'rota'),
-    [products, estadoFotos],
+    () => buscados.filter(p => estadoFotos[p.id] === 'falta' || estadoFotos[p.id] === 'rota'),
+    [buscados, estadoFotos],
   )
-  const visibles = soloSinFoto && sinFoto.length > 0 ? sinFoto : products
+  const base = soloSinFoto && sinFoto.length > 0 ? sinFoto : buscados
+  const visibles = useMemo(() => base.slice(0, cuantos), [base, cuantos])
+  useEffect(() => { setEnPantalla(visibles) }, [visibles])
 
   if (!isAdmin) {
     return (
@@ -226,6 +241,13 @@ export default function PharmacyCatalog({ profile }) {
 
       {!loading && products.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={busqueda}
+            onChange={e => setBusqueda(e.target.value)}
+            placeholder={`Buscar entre ${products.length.toLocaleString('es-AR')} productos (nombre o SKU)`}
+            className="form-input w-full sm:w-96"
+          />
           {revisando && sinFoto.length === 0 ? (
             <span className="text-sm text-text-tertiary">Revisando fotos…</span>
           ) : sinFoto.length === 0 ? (
@@ -298,6 +320,15 @@ export default function PharmacyCatalog({ profile }) {
               ))}
             </tbody>
           </table>
+          {base.length > cuantos && (
+            <button
+              type="button"
+              onClick={() => setCuantos(c => c + FILAS * 2)}
+              className="my-4 mx-auto block rounded-full bg-bg-surface px-5 py-2.5 text-sm text-text-primary"
+            >
+              Ver más ({(base.length - cuantos).toLocaleString('es-AR')})
+            </button>
+          )}
           </div>
         )}
       </div>
