@@ -47,8 +47,13 @@ const preparar = `
   insert into clinical_medications (id, patient_id, professional_id, professional_license_type, professional_license_number,
     medication_name, presentation, dosage_text, rcta_status, rcta_prescription_id, rcta_issued_at, status, quantity)
   values ('${RX}', '${PACIENTE}', '${PRO}', 'MN', '1', 'Clonazepam 2 mg', 'x 30', 'x', 'issued', 'prueba-214', now(), 'active', '30 comprimidos');
-  -- Vacía el carrito real del paciente dentro de la transacción (vuelve con el rollback).
-  delete from medication_orders where patient_id = '${PACIENTE}' and payment_status = 'no_pagado' and status = 'pendiente';
+  -- Vacía los pedidos sin pagar del paciente dentro de la transacción (vuelven con el
+  -- rollback). Todos, no sólo el carrito: los cancelados que dejan las pruebas del front
+  -- rompían los subquery "el pedido no_pagado del paciente" (2026-11-30).
+  delete from payments where order_id in (select id from medication_orders where patient_id = '${PACIENTE}' and payment_status = 'no_pagado');
+  delete from medication_orders where patient_id = '${PACIENTE}' and payment_status = 'no_pagado';
+  -- Los certificados de sus consultas, para poder borrar las consultas en el caso "sin atenderse".
+  delete from clinical_certificates where consultation_id in (select id from consultations where patient_id = '${PACIENTE}');
 `
 
 // Sin la consulta: la venta libre ya no la pide (2026-10-22).
