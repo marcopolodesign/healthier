@@ -14,10 +14,13 @@ const PAGINA = 1000
 
 export async function traerTodo(armar) {
   const filas = []
-  for (let desde = 0; ; desde += PAGINA) {
+  for (;;) {
+    const desde = filas.length
     const { data, error } = await armar().range(desde, desde + PAGINA - 1)
     if (error) throw error
-    filas.push(...(data ?? []))
-    if (!data || data.length < PAGINA) return filas
+    // Se corta recién con una página vacía: si el tope del servidor fuera
+    // menor a PAGINA, una página "corta" no querría decir que se terminó.
+    if (!data?.length) return filas
+    filas.push(...data)
   }
 }
