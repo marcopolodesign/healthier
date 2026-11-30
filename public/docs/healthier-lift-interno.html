@@ -253,8 +253,12 @@ h2.st .ad{color:var(--danger)}
 .slide-sage .big{color:#fff}
 .slide-sage .bigrow span.l{color:rgba(255,255,255,.85)}
 @media(max-width:760px){.tbl.money .tr,.tbl.liq .tr{grid-template-columns:1.4fr 1fr 1fr}.tbl.liq .tr span:nth-child(2){display:none}.tbl.cols .tr{grid-template-columns:1fr}}
-/* pills sin borde (Mateo, 2026-11-30) */
-.role,.pill{border:0!important}
+/* never list de Felipe (~/Local/brand/gusto.md): sin bordes, sin sombras, sin chip con puntito — 2026-11-30 */
+*,*::before,*::after{box-shadow:none!important}
+.role,.pill,.fc,.fs,.tbl,.note,.side,.qrbox,.shot img,.arrow-btn{border:0!important}
+.role::before{display:none!important}
+.fc:hover{transform:none!important}
+.slide-white .fc,.slide-white .fs,.slide-white .tbl,.slide-white .side,.slide-white .qrbox{background:var(--bg-primary)!important}
 </style>
 </head>
 <body>

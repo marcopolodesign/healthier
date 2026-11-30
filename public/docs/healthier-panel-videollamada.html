@@ -181,8 +181,12 @@ h2.st .ag{color:var(--gold)}
   border:1px solid var(--border);background:var(--surface);color:var(--text-secondary)}
 
 .hint{font-size:.82rem;color:var(--text-tertiary);margin-top:1rem}
-/* pills sin borde (Mateo, 2026-11-30) */
-.role,.pill{border:0!important}
+/* never list de Felipe (~/Local/brand/gusto.md): sin bordes, sin sombras, sin chip con puntito — 2026-11-30 */
+*,*::before,*::after{box-shadow:none!important}
+.role,.pill,.fc,.fs,.tbl,.note,.side,.qrbox,.shot img,.arrow-btn{border:0!important}
+.role::before{display:none!important}
+.fc:hover{transform:none!important}
+.slide-white .fc,.slide-white .fs,.slide-white .tbl,.slide-white .side,.slide-white .qrbox{background:var(--bg-primary)!important}
 </style>
 </head>
 <body>
