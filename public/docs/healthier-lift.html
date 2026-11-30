@@ -2,103 +2,519 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Healthier × LIFT — Beneficio para socios</title>
-<link rel="stylesheet" href="screenshots-lift/doc.css">
+<style>
+@font-face{font-family:'Everett';src:url('../fonts/Everett-Light.woff2') format('woff2');font-weight:300;font-style:normal;font-display:swap}
+@font-face{font-family:'Everett';src:url('../fonts/Everett-Regular.woff2') format('woff2');font-weight:400 600;font-style:normal;font-display:swap}
+@font-face{font-family:'Everett';src:url('../fonts/Everett-RegularItalic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Everett';src:url('../fonts/Everett-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+:root{
+  --sage:#7CB38B;--sage-hover:#5f9470;--sage-muted:rgba(124,179,139,.1);--sage-muted2:rgba(124,179,139,.18);
+  --coral:#E8927C;--lavender:#9B8EC4;--danger:#D9534F;--gold:#E4A853;--sky:#6BAFCF;--green:#6BBF7B;
+  --bg-primary:#F6F5F0;--bg-secondary:#FDFCF9;--surface:#fff;
+  --text-primary:#2D2A26;--text-secondary:#6B6560;--text-tertiary:#A8A29E;
+  --border:#D8D4CE;--border-hover:#C4BFB8;
+  --radius-pill:999px;--radius-card:1.5rem;--radius-card-sm:1rem;
+  --shadow-card:0 1px 4px rgba(45,42,38,.06);--shadow-hover:0 8px 28px rgba(124,179,139,.14);
+  --t:all .36s cubic-bezier(.4,0,.2,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg-primary)}
+body{font-family:'Everett',-apple-system,BlinkMacSystemFont,sans-serif;color:var(--text-primary);-webkit-font-smoothing:antialiased}
+button{all:unset;cursor:pointer}
+
+/* DECK */
+#deck{position:fixed;inset:0;overflow:hidden}
+.slide{
+  position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:4.5rem 2rem 3.5rem;opacity:0;pointer-events:none;
+  transition:opacity .42s cubic-bezier(.4,0,.2,1),transform .42s cubic-bezier(.4,0,.2,1);
+  transform:translateY(20px);overflow:hidden;
+}
+.slide.active{opacity:1;pointer-events:auto;transform:translateY(0)}
+@media(prefers-reduced-motion:reduce){.slide{transition:opacity .15s}}
+.slide-ivory{background:var(--bg-primary)}
+.slide-cream{background:var(--bg-secondary)}
+.slide-white{background:var(--surface)}
+.slide-sage{background:var(--sage);color:#fff}
+.slide-dark{background:#1d1e1a;color:#f9f8f5}
+.slide-rose{background:#FBF2F1}
+
+/* NAV */
+#nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;
+  padding:.75rem 1.5rem;height:52px;background:rgba(246,245,240,.82);backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);transition:background .3s,border-color .3s}
+#brand{font-size:.8rem;font-weight:700;color:var(--sage);letter-spacing:-.01em;min-width:4rem}
+#dots{display:flex;align-items:center;gap:.35rem;flex:1;justify-content:center;flex-wrap:wrap}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--border);transition:var(--t);cursor:pointer}
+.dot.active{background:var(--sage);width:18px;border-radius:3px}
+#counter{font-size:.75rem;font-weight:600;color:var(--text-tertiary);letter-spacing:.04em;min-width:4rem;text-align:right}
+.arrow-btn{position:fixed;top:50%;z-index:99;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.7);backdrop-filter:blur(8px);
+  border:1px solid var(--border);color:var(--text-secondary);transition:var(--t);opacity:.55}
+.arrow-btn:hover{opacity:1;background:#fff;color:var(--text-primary)}
+#btn-prev{left:.75rem}#btn-next{right:.75rem}
+.arrow-btn.hidden{opacity:0;pointer-events:none}
+.progress-bar{position:fixed;bottom:0;left:0;height:2px;background:var(--sage);transition:width .4s cubic-bezier(.4,0,.2,1);z-index:100}
+
+/* LAYOUT */
+.content{width:100%;max-width:880px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:1.3rem;text-align:center}
+.content.wide{max-width:1080px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:center;width:100%;max-width:1000px}
+.two-col.r{direction:rtl}.two-col.r>*{direction:ltr}
+.two-col .txt{display:flex;flex-direction:column;gap:.9rem;text-align:left;align-items:flex-start}
+.two-col .txt h2.st{text-align:left}
+@media(max-width:900px){.two-col{grid-template-columns:1fr;gap:1.2rem}}
+
+/* TYPOGRAPHY */
+.eyebrow{display:inline-flex;align-items:center;gap:.4rem;font-size:.72rem;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;background:var(--sage-muted);color:var(--sage);padding:.3rem .85rem;border-radius:var(--radius-pill)}
+.eyebrow.coral{background:rgba(232,146,124,.12);color:#c2614a}
+.eyebrow.lavender{background:rgba(155,142,196,.12);color:#6d5fa3}
+.eyebrow.gold{background:rgba(228,168,83,.12);color:#9a6c1a}
+.eyebrow.danger{background:rgba(217,83,79,.1);color:#b8433f}
+.eyebrow.onsage{background:rgba(255,255,255,.18);color:#fff}
+.eyebrow.ondark{background:rgba(255,255,255,.1);color:#cfe6d6}
+h1.hero{font-size:clamp(2.2rem,5vw,3.8rem);font-weight:700;line-height:1.1;letter-spacing:-.02em;max-width:18ch}
+h1.hero .a{color:var(--sage)}
+h1.hero .d{color:var(--danger)}
+h2.st{font-size:clamp(1.55rem,3.2vw,2.35rem);font-weight:700;line-height:1.15;letter-spacing:-.02em;max-width:24ch}
+h2.st .a{color:var(--sage)}
+h2.st .ac{color:var(--coral)}
+h2.st .al{color:var(--lavender)}
+h2.st .ag{color:var(--gold)}
+h2.st .ad{color:var(--danger)}
+.lead{font-size:clamp(.88rem,1.55vw,1.02rem);color:var(--text-secondary);line-height:1.6;max-width:56ch}
+.lead strong{color:var(--text-primary);font-weight:600}
+.two-col .lead{max-width:44ch}
+.slide-sage .lead,.slide-dark .lead{color:rgba(255,255,255,.82)}
+.slide-sage .lead strong,.slide-dark .lead strong{color:#fff}
+
+/* SCREENSHOTS */
+.shots{display:flex;gap:1.1rem;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+.shot{display:flex;flex-direction:column;gap:.5rem;align-items:center}
+.shot img{height:52vh;max-height:470px;width:auto;border-radius:20px;border:1px solid var(--border);
+  box-shadow:0 12px 34px rgba(45,42,38,.16);background:#fff;display:block}
+.shot .cap{font-size:.7rem;color:var(--text-tertiary);text-align:center;max-width:24ch;line-height:1.4}
+.shot .cap b{color:var(--text-secondary);font-weight:600;display:block}
+.slide-dark .shot .cap{color:rgba(255,255,255,.5)}
+.slide-dark .shot .cap b{color:rgba(255,255,255,.8)}
+.shots.three .shot img{height:44vh;max-height:400px}
+.shots.four .shot img{height:38vh;max-height:340px}
+.two-col > .shot img{height:56vh;max-height:520px}
+.two-col .shots{flex-wrap:nowrap;gap:.8rem}
+.two-col .shots .shot img{height:42vh;max-height:380px}
+.shot.wide img{height:auto;width:min(720px,84vw);max-height:44vh;object-fit:contain;border-radius:14px}
+.shots.par{gap:1.4rem;align-items:center}
+.shots.par .shot img{height:42vh;max-height:390px}
+.shots.par .shot.wide img{height:auto;width:min(620px,52vw);max-height:34vh}
+
+/* LISTAS */
+.bl{display:flex;flex-direction:column;gap:.5rem;list-style:none;text-align:left}
+.bl li{display:flex;align-items:flex-start;gap:.6rem;font-size:.84rem;color:var(--text-secondary);line-height:1.5}
+.bl .bi{width:20px;height:20px;border-radius:50%;background:var(--sage-muted);display:flex;align-items:center;
+  justify-content:center;color:var(--sage);flex-shrink:0;margin-top:.1rem;font-size:.62rem;font-weight:700}
+.bl .bi.d{background:rgba(217,83,79,.12);color:var(--danger)}
+.bl li strong{color:var(--text-primary);font-weight:600}
+.slide-dark .bl li{color:rgba(255,255,255,.75)}
+.slide-dark .bl li strong{color:#fff}
+.slide-dark .bl .bi{background:rgba(124,179,139,.22);color:var(--sage)}
+
+/* FEATURE GRID */
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem;width:100%;max-width:920px}
+.fg.four{grid-template-columns:repeat(4,1fr)}
+.fg.three{grid-template-columns:repeat(3,1fr)}
+@media(max-width:860px){.fg.four,.fg.three{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.fg.four,.fg.three{grid-template-columns:1fr}}
+.fc{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:1rem 1.15rem;
+  text-align:left;box-shadow:var(--shadow-card);transition:var(--t)}
+.fc:hover{box-shadow:var(--shadow-hover);border-color:rgba(124,179,139,.3);transform:translateY(-2px)}
+.fc h3{font-size:.86rem;font-weight:700;margin-bottom:.25rem}
+.fc p{font-size:.76rem;color:var(--text-secondary);line-height:1.5}
+.fc .n{font-size:.6rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--sage);display:block;margin-bottom:.3rem}
+.fc .n.d{color:var(--danger)}.fc .n.g{color:#9a6c1a}.fc .n.l{color:#6d5fa3}.fc .n.c{color:#c2614a}
+.slide-dark .fc{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12)}
+.slide-dark .fc p{color:rgba(255,255,255,.68)}
+.slide-sage .fc{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+.slide-sage .fc h3{color:#fff}
+.slide-sage .fc p{color:rgba(255,255,255,.8)}
+.slide-sage .fc .n{color:rgba(255,255,255,.75)}
+
+.pill-row{display:flex;flex-wrap:wrap;gap:.45rem;justify-content:center}
+.pill{font-size:.76rem;font-weight:500;padding:.32rem .85rem;border-radius:var(--radius-pill);
+  border:1px solid var(--border);background:var(--surface);color:var(--text-secondary)}
+.hint{font-size:.78rem;color:var(--text-tertiary);margin-top:.6rem}
+
+/* Línea de tiempo */
+.flow{display:flex;align-items:stretch;gap:.55rem;width:100%;max-width:960px;flex-wrap:wrap;justify-content:center}
+.fs{flex:1;min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card-sm);
+  padding:.8rem .95rem;text-align:left;position:relative;box-shadow:var(--shadow-card)}
+.fs .n{font-size:.6rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--sage);display:block;margin-bottom:.28rem}
+.fs .h{font-size:.83rem;font-weight:700;line-height:1.25;display:block;margin-bottom:.2rem}
+.fs .d{font-size:.72rem;color:var(--text-secondary);line-height:1.45}
+.fs .n.d{color:var(--danger)}.fs .n.g{color:#9a6c1a}.fs .n.l{color:#6d5fa3}
+.fs.hot{border-color:rgba(217,83,79,.4);background:rgba(217,83,79,.05)}
+.fs.off{opacity:.6;border-style:dashed}
+.slide-dark .fs{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.13)}
+.slide-dark .fs .d{color:rgba(255,255,255,.66)}
+@media(max-width:760px){.flow{flex-direction:column}}
+
+/* Tabla */
+.tbl{width:100%;max-width:960px;border:1px solid var(--border);border-radius:var(--radius-card-sm);
+  overflow:hidden;background:var(--surface);box-shadow:var(--shadow-card)}
+.tbl .tr{display:grid;grid-template-columns:.85fr 1.2fr 1.2fr 1.3fr;gap:.75rem;padding:.55rem .95rem;text-align:left;align-items:center}
+.tbl .tr+.tr{border-top:1px solid var(--border)}
+.tbl .th{background:var(--sage-muted);font-size:.61rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--sage)}
+.tbl .tr span{font-size:.73rem;color:var(--text-secondary);line-height:1.4}
+.tbl .tr span:first-child{font-weight:700;color:var(--text-primary)}
+.tbl.dos .tr{grid-template-columns:.8fr 1.4fr 1.4fr}
+@media(max-width:760px){.tbl .tr,.tbl.dos .tr{grid-template-columns:1fr 1fr}.tbl .th{display:none}}
+
+/* Aviso */
+.note{display:flex;gap:.7rem;align-items:flex-start;max-width:680px;text-align:left;
+  background:rgba(228,168,83,.09);border:1px solid rgba(228,168,83,.3);border-radius:var(--radius-card-sm);padding:.8rem 1rem}
+.note.d{background:rgba(217,83,79,.07);border-color:rgba(217,83,79,.3)}
+.note .k{font-size:.95rem;flex-shrink:0;line-height:1.4}
+.note p{font-size:.78rem;color:var(--text-secondary);line-height:1.55}
+.note p strong{color:var(--text-primary)}
+.slide-dark .note{background:rgba(228,168,83,.1);border-color:rgba(228,168,83,.28)}
+.slide-dark .note p{color:rgba(255,255,255,.72)}
+.slide-dark .note p strong{color:#fff}
+
+/* Dos columnas etiquetadas */
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:.85rem;width:100%;max-width:920px}
+@media(max-width:760px){.sides{grid-template-columns:1fr}}
+.side{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);
+  padding:1rem 1.15rem;text-align:left;box-shadow:var(--shadow-card)}
+.side .who{font-size:.61rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--sage);display:block;margin-bottom:.5rem}
+.side .who.c{color:#c2614a}.side .who.d{color:var(--danger)}
+.side ul{list-style:none;display:flex;flex-direction:column;gap:.4rem}
+.side li{font-size:.77rem;color:var(--text-secondary);line-height:1.5;padding-left:.85rem;position:relative}
+.side li::before{content:'';position:absolute;left:0;top:.5rem;width:4px;height:4px;border-radius:50%;background:var(--border-hover)}
+.side li strong{color:var(--text-primary);font-weight:600}
+.slide-dark .side{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.13)}
+.slide-dark .side li{color:rgba(255,255,255,.68)}
+.slide-dark .side li strong{color:#fff}
+
+/* ── Agregados de esta versión ── */
+.who-row{display:flex;flex-wrap:wrap;gap:.4rem}
+.two-col .txt .who-row{justify-content:flex-start}
+.role{display:inline-flex;align-items:center;gap:.35rem;font-size:.66rem;font-weight:700;letter-spacing:.04em;
+  padding:.24rem .7rem;border-radius:var(--radius-pill);border:1px solid;white-space:nowrap}
+.role::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.role.pac{color:#4f8a60;border-color:rgba(124,179,139,.45);background:var(--sage-muted)}
+.role.pro{color:#6d5fa3;border-color:rgba(155,142,196,.45);background:rgba(155,142,196,.1)}
+.role.far{color:#c2614a;border-color:rgba(232,146,124,.45);background:rgba(232,146,124,.1)}
+.role.adm{color:#9a6c1a;border-color:rgba(228,168,83,.45);background:rgba(228,168,83,.1)}
+.role.op{color:#2f7196;border-color:rgba(107,175,207,.45);background:rgba(107,175,207,.12)}
+.role.trp{color:#b8433f;border-color:rgba(217,83,79,.4);background:rgba(217,83,79,.08)}
+.role.sys{color:var(--text-secondary);border-color:var(--border);background:var(--surface)}
+.slide-sage .role{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35);color:#fff}
+.shot.web img{height:auto;width:min(780px,86vw);max-height:56vh;object-fit:contain;object-position:top;border-radius:14px}
+.two-col .shot.web img{width:100%;max-height:54vh}
+.shots.par .shot.web img{width:min(560px,48vw);max-height:44vh}
+.two-col.wweb{grid-template-columns:.72fr 1.28fr;max-width:1080px;gap:2rem;padding:0 1.5rem}
+.two-col.wweb .shot.web img{max-height:60vh}
+.content.wide>.shot.web img{max-height:45vh}
+.tbl.tres .tr{grid-template-columns:.8fr 1.1fr 1.1fr 1.2fr}
+/* Teleclínica: en el teléfono las slides largas se scrollean en vez de cortarse */
+@media(max-width:760px){.slide{justify-content:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch}}
+.shots.par.dos{flex-wrap:nowrap}
+.shots.par.dos .shot.web img{width:min(440px,40vw);max-height:46vh}
+@media(max-width:760px){.shots.par.dos{flex-wrap:wrap}.shots.par.dos .shot.web img{width:86vw}}
+
+/* ── LIFT ── */
+.shot.strip img{height:auto;width:min(340px,80vw);border-radius:14px}
+.qrbox{display:flex;gap:2rem;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--surface);
+  border:1px solid var(--border);border-radius:var(--radius-card);padding:1.4rem 1.8rem;box-shadow:var(--shadow-card)}
+.qrbox img{width:190px;height:190px;border-radius:12px;background:#fff}
+.qrbox dl{display:grid;grid-template-columns:auto 1fr;gap:.55rem 1.1rem;text-align:left;font-size:.92rem}
+.qrbox dt{color:var(--text-tertiary)}
+.qrbox dd{font-weight:700;word-break:break-all}
+.btn{display:inline-flex;align-items:center;gap:.4rem;margin-top:1rem;background:var(--sage);color:#fff;text-decoration:none;
+  font-weight:600;font-size:.85rem;padding:.6rem 1.25rem;border-radius:var(--radius-pill)}
+.btn:hover{background:var(--sage-hover)}
+.slide-sage .btn{background:#fff;color:#4f8a60}
+.tbl.money .tr{grid-template-columns:1.6fr 1fr 1fr}
+.tbl.money .tr span:not(:first-child){text-align:right}
+.tbl.money .tr.tot span{font-weight:700;color:var(--text-primary)}
+.tbl.liq .tr{grid-template-columns:1.5fr 1fr 1fr 1fr}
+.tbl.liq .tr span:not(:first-child){text-align:right}
+.tbl.liq .tr.tot span{font-weight:700;color:var(--text-primary)}
+.tbl.cols .tr{grid-template-columns:.9fr 2fr}
+.tbl.cols code,.lead code,.fc code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--sage-muted);padding:.05rem .3rem;border-radius:.3rem;color:var(--text-primary)}
+.big{font-size:clamp(4rem,11vw,7.5rem);font-weight:700;letter-spacing:-.04em;line-height:1;color:var(--sage)}
+.bigrow{display:flex;gap:2.5rem;justify-content:center;flex-wrap:wrap}
+.bigrow div{display:flex;flex-direction:column;align-items:center;gap:.4rem}
+.bigrow span.l{font-size:.85rem;color:var(--text-secondary);max-width:22ch;line-height:1.4}
+.slide-sage .big{color:#fff}
+.slide-sage .bigrow span.l{color:rgba(255,255,255,.85)}
+@media(max-width:760px){.tbl.money .tr,.tbl.liq .tr{grid-template-columns:1.4fr 1fr 1fr}.tbl.liq .tr span:nth-child(2){display:none}.tbl.cols .tr{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-<main>
-  <header class="top">Healthier <span>× LIFT</span></header>
 
-  <span class="eyebrow">Beneficio para socios de LIFT</span>
-  <h1>Cómo funciona el beneficio de LIFT en Healthier</h1>
-  <p class="lead">Los socios de LIFT tienen <strong>20% de descuento en su primera consulta</strong> en Healthier, y LIFT recibe <strong>el 5% de cada consulta</strong> que hagan sus socios. Ya está activo en la web y en la app.</p>
+<div id="nav">
+  <span id="brand">Healthier</span>
+  <div id="dots"></div>
+  <span id="counter">01 / 11</span>
+</div>
 
-  <div class="nums">
-    <div class="num"><b>20%</b><span>de descuento para el socio en su primera consulta</span></div>
-    <div class="num"><b>5%</b><span>para LIFT de lo que paga el socio en cada consulta terminada</span></div>
-    <div class="num"><b>Mensual</b><span>liquidación a LIFT, con el detalle de las consultas del mes</span></div>
+<button class="arrow-btn hidden" id="btn-prev" aria-label="Anterior">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+</button>
+<button class="arrow-btn" id="btn-next" aria-label="Siguiente">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+</button>
+<div class="progress-bar" style="width:9.1%"></div>
+
+<div id="deck">
+
+<!-- 1 -->
+<section class="slide slide-ivory active" data-slide="1">
+  <div class="content">
+    <span class="eyebrow">Healthier × LIFT</span>
+    <h1 class="hero">20% para el socio.<br><span class="a">5% para LIFT.</span></h1>
+    <p class="lead">Cómo funciona el beneficio para los socios de LIFT en Healthier: cómo se suma un socio, qué ve, las condiciones y cómo se calcula lo que recibe LIFT. Ya está activo en la web y en la app.</p>
+    <div class="pill-row">
+      <span class="role pac">Socio · web y app</span>
+      <span class="role adm">LIFT · liquidación mensual</span>
+    </div>
+    <p class="hint">→ Navegá con las flechas o la barra espaciadora</p>
   </div>
+</section>
 
-  <nav class="toc">
-    <a href="#entrar">Cómo se suma un socio</a>
-    <a href="#ve">Qué ve el socio</a>
-    <a href="#condiciones">Condiciones</a>
-    <a href="#liquidacion">La liquidación de LIFT</a>
-    <a href="#difusion">Link, código y QR</a>
-  </nav>
-
-  <section id="entrar">
-    <h2>Cómo se suma un socio</h2>
-    <p>Hay dos caminos y los dos terminan en lo mismo: la cuenta del socio queda asociada a LIFT y el descuento se aplica solo cuando paga su primera consulta.</p>
-    <div class="cards">
-      <div class="card"><span class="k">Con el link o el QR</span><p>Entra a <strong>healthier.com.ar/r/lift</strong> (o escanea el QR), ve el beneficio y crea su cuenta. No tiene que cargar nada más.</p></div>
-      <div class="card"><span class="k">Con el código</span><p>Carga el código <strong>LIFT</strong> al crear su cuenta o, si ya la creó, desde <strong>Perfil → ¿Tenés un código de beneficio?</strong> en la web o en la app.</p></div>
+<!-- 2 -->
+<section class="slide slide-cream" data-slide="2">
+  <div class="content wide">
+    <span class="eyebrow">El acuerdo</span>
+    <h2 class="st">Tres cosas,<br>sin trabajo extra para <span class="a">LIFT.</span></h2>
+    <div class="fg three">
+      <div class="fc"><span class="n">Para el socio</span><h3>20% en su primera consulta</h3><p>En cualquier especialidad, turno agendado o consulta inmediata. Se descuenta solo al pagar.</p></div>
+      <div class="fc"><span class="n">Para LIFT</span><h3>5% de cada consulta</h3><p>De lo que paga el socio en <strong>cada</strong> consulta terminada, no sólo la primera. Se liquida una vez por mes.</p></div>
+      <div class="fc"><span class="n">Cómo llegan</span><h3>Link, QR o código</h3><p>El socio entra por el link o el QR de LIFT, o carga el código LIFT. Queda asociado a LIFT desde ese momento.</p></div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="ve">
-    <h2>Qué ve el socio</h2>
-    <p>Del link al pago, el socio siempre ve el beneficio y cuánto le queda a pagar.</p>
+<!-- 3 -->
+<section class="slide slide-white" data-slide="3">
+  <div class="content wide">
+    <span class="eyebrow">El recorrido</span>
+    <h2 class="st">Del QR a la consulta,<br>cuatro <span class="a">pasos.</span></h2>
+    <div class="flow">
+      <div class="fs"><span class="n">01 · socio</span><span class="h">Entra</span><span class="d">Escanea el QR, abre el link o carga el código LIFT.</span></div>
+      <div class="fs"><span class="n">02 · socio</span><span class="h">Crea su cuenta</span><span class="d">El alta ya muestra el beneficio. Queda asociado a LIFT.</span></div>
+      <div class="fs"><span class="n">03 · socio</span><span class="h">Paga con 20% menos</span><span class="d">En su primera consulta, el descuento se aplica solo.</span></div>
+      <div class="fs"><span class="n g">04 · LIFT</span><span class="h">Suma su 5%</span><span class="d">Cada consulta terminada del socio suma a la liquidación del mes.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide slide-sage" data-slide="4">
+  <div class="content">
+    <span class="eyebrow onsage">El socio</span>
+    <h2 class="st">Del link al pago,<br>siempre ve su beneficio.</h2>
+    <p class="lead">Las pantallas reales, en la web y en la app. Las dos hacen lo mismo.</p>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide slide-ivory" data-slide="5">
+  <div class="two-col">
+    <div class="txt">
+      <div class="who-row"><span class="role pac">Socio · web</span></div>
+      <h2 class="st">Entra por el<br>link o el <span class="a">QR.</span></h2>
+      <p class="lead"><strong>healthier.com.ar/r/lift</strong> muestra el beneficio y el botón para crear la cuenta. El alta ya dice <strong>"20% de descuento con LIFT"</strong>: no tiene que cargar nada más.</p>
+      <ul class="bl">
+        <li><span class="bi">✓</span><span>Si ya tenía cuenta, entra con "Iniciá sesión" y queda asociado igual.</span></li>
+      </ul>
+    </div>
     <div class="shots">
-      <figure><img src="screenshots-lift/web-1-landing-lift.jpg" alt="Página de LIFT con el 20% de descuento" loading="lazy"><figcaption><b>1 · El link de LIFT</b>El beneficio y el botón para crear la cuenta.</figcaption></figure>
-      <figure><img src="screenshots-lift/web-2-registro.jpg" alt="Alta de cuenta con el beneficio" loading="lazy"><figcaption><b>2 · Crear la cuenta</b>El alta ya dice “20% de descuento con LIFT”.</figcaption></figure>
-      <figure><img src="screenshots-lift/web-4-pago-primera.jpg" alt="Pantalla de pago con el descuento" loading="lazy"><figcaption><b>3 · Al pagar</b>Se descuenta solo: $18.000 → $14.400.</figcaption></figure>
+      <div class="shot"><img src="screenshots-lift/web-1-landing-lift.jpg" alt="Página de LIFT con el 20%"><span class="cap"><b>El link de LIFT</b>Healthier × LIFT · 20%</span></div>
+      <div class="shot"><img src="screenshots-lift/web-2-registro.jpg" alt="Alta de cuenta con el beneficio"><span class="cap"><b>Crear la cuenta</b>Con el beneficio cargado</span></div>
     </div>
-    <p class="sep">En la app es igual: el beneficio aparece en el Perfil y en la pantalla de pago, tanto en un turno como en una consulta inmediata.</p>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide slide-white" data-slide="6">
+  <div class="two-col r">
+    <div class="txt">
+      <div class="who-row"><span class="role pac">Socio · app y web</span></div>
+      <h2 class="st">O carga<br>el código <span class="a">LIFT.</span></h2>
+      <p class="lead">Al crear la cuenta, en <strong>"¿Tenés un código?"</strong>, o después desde <strong>Perfil → ¿Tenés un código de beneficio?</strong>. Ahí mismo queda a la vista: <strong>"Beneficio LIFT · 20% de descuento en tu primera consulta"</strong>.</p>
+      <ul class="bl">
+        <li><span class="bi">✓</span><span>Cuando lo usa, la fila desaparece del Perfil.</span></li>
+      </ul>
+    </div>
     <div class="shots">
-      <figure><img src="screenshots-lift/app-113-perfil-beneficio.jpg" alt="Perfil de la app con el beneficio LIFT" loading="lazy"><figcaption><b>App · Perfil</b>“Beneficio LIFT · 20% de descuento en tu primera consulta”.</figcaption></figure>
-      <figure><img src="screenshots-lift/app-113-pago-turno.jpg" alt="Pago de un turno en la app con descuento" loading="lazy"><figcaption><b>App · Pago de un turno</b>El descuento, línea por línea.</figcaption></figure>
-      <figure><img src="screenshots-lift/app-113-inmediata.jpg" alt="Consulta inmediata en la app con descuento" loading="lazy"><figcaption><b>App · Consulta inmediata</b>También aplica cuando se atiende en el momento.</figcaption></figure>
+      <div class="shot"><img src="screenshots-lift/app-113-perfil-codigo.jpg" alt="Perfil de la app: cargar el código"><span class="cap"><b>App · Perfil</b>Cargar el código</span></div>
+      <div class="shot"><img src="screenshots-lift/app-113-perfil-beneficio.jpg" alt="Perfil de la app con el beneficio"><span class="cap"><b>App · Perfil</b>Con el beneficio activo</span></div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="condiciones">
-    <h2>Condiciones del beneficio</h2>
-    <ul class="list">
-      <li><span><strong>Es para la primera consulta</strong> del socio en Healthier: cualquier especialidad, turno agendado o consulta inmediata, por videollamada o presencial.</span></li>
-      <li><span><strong>Se usa una sola vez por socio.</strong> Si incluye a un familiar a cargo en su cuenta, el beneficio es uno para todo el grupo.</span></li>
-      <li><span><strong>Es para cuentas nuevas en Healthier.</strong> Quien ya había hecho una consulta, o ya se había sumado invitado por otra persona, no puede cargar el código.</span></li>
-      <li><span><strong>Si la consulta se cancela o se devuelve el pago,</strong> el beneficio vuelve a quedar disponible para la próxima.</span></li>
-      <li><span><strong>No hace falta hacer nada al pagar:</strong> el descuento se calcula y se aplica automáticamente.</span></li>
-    </ul>
-  </section>
-
-  <section id="liquidacion">
-    <h2>La liquidación de LIFT</h2>
-    <p>LIFT recibe el <strong>5% de lo que paga el socio</strong> en cada consulta terminada. No sólo la primera: <strong>todas las consultas</strong> que haga el socio en Healthier (también las de los familiares a cargo en su cuenta).</p>
-    <p>Las consultas se agrupan por el mes en que terminaron. Healthier le transfiere a LIFT el total del mes, con el detalle de cada consulta.</p>
-    <div class="scroll">
-      <table>
-        <thead><tr><th>Ejemplo · un socio en un mes</th><th class="r">Precio</th><th class="r">Pagó el socio</th><th class="r">5% para LIFT</th></tr></thead>
-        <tbody>
-          <tr><td>Primera consulta (con el 20%)</td><td class="r">$18.000</td><td class="r">$14.400</td><td class="r">$720</td></tr>
-          <tr><td>Segunda consulta</td><td class="r">$18.000</td><td class="r">$18.000</td><td class="r">$900</td></tr>
-          <tr class="total"><td>Total del mes</td><td class="r"></td><td class="r">$32.400</td><td class="r">$1.620</td></tr>
-        </tbody>
-      </table>
+<!-- 7 -->
+<section class="slide slide-ivory" data-slide="7">
+  <div class="two-col">
+    <div class="txt">
+      <div class="who-row"><span class="role pac">Socio · web y app</span></div>
+      <h2 class="st">Al pagar,<br>se descuenta <span class="a">solo.</span></h2>
+      <p class="lead">La pantalla de pago muestra la línea <strong>"Beneficio LIFT (20%)"</strong> y el total: una consulta de $18.000 queda en <strong>$14.400</strong>. No tiene que hacer nada.</p>
     </div>
-    <div class="note"><p>Cuentan las consultas <strong>terminadas y pagadas</strong>. Una consulta cancelada o devuelta no suma a la liquidación.</p></div>
-  </section>
+    <div class="shots">
+      <div class="shot"><img src="screenshots-lift/web-4-pago-primera.jpg" alt="Pago web con el descuento"><span class="cap"><b>Web</b>$18.000 → $14.400</span></div>
+      <div class="shot"><img src="screenshots-lift/app-113-pago-turno.jpg" alt="Pago de un turno en la app con descuento"><span class="cap"><b>App · turno</b>La misma línea de descuento</span></div>
+    </div>
+  </div>
+</section>
 
-  <section id="difusion">
-    <h2>Link, código y QR para difundir</h2>
-    <p>Para comunicarlo a los socios, en la recepción, por mail o en redes:</p>
-    <div class="qr">
+<!-- 8 -->
+<section class="slide slide-white" data-slide="8">
+  <div class="two-col r">
+    <div class="txt">
+      <div class="who-row"><span class="role pac">Socio · web y app</span></div>
+      <h2 class="st">Turno o consulta<br><span class="a">inmediata.</span></h2>
+      <p class="lead">El beneficio vale para un turno agendado y para una consulta inmediata, en cualquier especialidad. Desde la segunda consulta paga el <strong>precio normal</strong>.</p>
+    </div>
+    <div class="shots">
+      <div class="shot"><img src="screenshots-lift/app-113-inmediata.jpg" alt="Consulta inmediata en la app con descuento"><span class="cap"><b>App · consulta inmediata</b>Con el 20% aplicado</span></div>
+      <div class="shot"><img src="screenshots-lift/web-6-pago-segunda.jpg" alt="Segunda consulta sin descuento"><span class="cap"><b>Web · segunda consulta</b>Precio normal</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide slide-cream" data-slide="9">
+  <div class="content wide">
+    <span class="eyebrow">Condiciones</span>
+    <h2 class="st">Lo que hay que<br><span class="a">saber.</span></h2>
+    <div class="fg">
+      <div class="fc"><span class="n">Primera consulta</span><h3>Una vez por socio</h3><p>El 20% es para su primera consulta pagada en Healthier. Si suma a un familiar a cargo, el beneficio es uno para todo el grupo.</p></div>
+      <div class="fc"><span class="n">Cuentas nuevas</span><h3>Antes de su primera consulta</h3><p>Quien ya hizo una consulta en Healthier, o ya se sumó invitado por otra persona, no puede cargar el código.</p></div>
+      <div class="fc"><span class="n">Si cancela</span><h3>Lo recupera</h3><p>Si la consulta se cancela o se devuelve el pago, el beneficio vuelve a quedar disponible.</p></div>
+      <div class="fc"><span class="n">Automático</span><h3>Nada que hacer al pagar</h3><p>El descuento se calcula y se aplica solo, en la web y en la app.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide slide-white" data-slide="10">
+  <div class="content wide">
+    <span class="eyebrow gold">La liquidación de LIFT</span>
+    <h2 class="st">5% de cada consulta,<br>una vez por <span class="ag">mes.</span></h2>
+    <p class="lead">Las consultas terminadas y pagadas de los socios se agrupan por mes. Healthier le transfiere a LIFT el total, con el detalle de cada consulta. También cuentan las de los familiares a cargo del socio.</p>
+    <div class="tbl liq">
+      <div class="tr th"><span>Ejemplo · un socio en un mes</span><span>Precio</span><span>Pagó el socio</span><span>5% LIFT</span></div>
+      <div class="tr"><span>Primera consulta (con el 20%)</span><span>$18.000</span><span>$14.400</span><span>$720</span></div>
+      <div class="tr"><span>Segunda consulta</span><span>$18.000</span><span>$18.000</span><span>$900</span></div>
+      <div class="tr tot"><span>Total del mes</span><span></span><span>$32.400</span><span>$1.620</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide slide-ivory" data-slide="11">
+  <div class="content">
+    <span class="eyebrow">Para difundir</span>
+    <h2 class="st">Link, código<br>y <span class="a">QR.</span></h2>
+    <div class="qrbox">
       <img src="screenshots-lift/qr-lift.svg" alt="QR que abre healthier.com.ar/r/lift">
       <div>
         <dl>
-          <dt>Link</dt><dd>https://www.healthier.com.ar/r/lift</dd>
+          <dt>Link</dt><dd>healthier.com.ar/r/lift</dd>
           <dt>Código</dt><dd>LIFT</dd>
           <dt>Beneficio</dt><dd>20% en la primera consulta</dd>
         </dl>
         <a class="btn" href="screenshots-lift/qr-lift.png" download="healthier-lift-qr.png">Descargar el QR</a>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <footer>Healthier · Documento para el equipo de LIFT · noviembre de 2026</footer>
-</main>
+</div>
+
+<script>
+const slides=[...document.querySelectorAll('.slide')];
+const TOTAL=slides.length;
+const dotsEl=document.getElementById('dots');
+const counter=document.getElementById('counter');
+const progress=document.querySelector('.progress-bar');
+const btnPrev=document.getElementById('btn-prev');
+const btnNext=document.getElementById('btn-next');
+let current=1;
+
+slides.forEach((_,i)=>{
+  const d=document.createElement('span');
+  d.className='dot'+(i===0?' active':'');
+  d.addEventListener('click',()=>goTo(i+1));
+  dotsEl.appendChild(d);
+});
+
+function pad(n){return String(n).padStart(2,'0')}
+
+function goTo(n){
+  if(n<1||n>TOTAL||n===current) return;
+  slides[current-1].classList.remove('active');
+  current=n;
+  slides[current-1].classList.add('active');
+  document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('active',i===current-1));
+  counter.textContent=`${pad(current)} / ${pad(TOTAL)}`;
+  progress.style.width=`${(current/TOTAL)*100}%`;
+  btnPrev.classList.toggle('hidden',current===1);
+  btnNext.classList.toggle('hidden',current===TOTAL);
+  history.replaceState(null,'',`#${current}`);
+
+  const s=slides[current-1];
+  const dark=s.classList.contains('slide-dark')||s.classList.contains('slide-sage');
+  const nav=document.getElementById('nav');
+  nav.style.background=dark?'rgba(0,0,0,.25)':'rgba(246,245,240,.82)';
+  nav.style.borderBottomColor=dark?'rgba(255,255,255,.12)':'var(--border)';
+  counter.style.color=dark?'rgba(255,255,255,.45)':'var(--text-tertiary)';
+  document.getElementById('brand').style.color=dark?'#fff':'var(--sage)';
+  document.querySelectorAll('.dot').forEach(d=>{
+    d.style.background=dark
+      ?(d.classList.contains('active')?'#fff':'rgba(255,255,255,.28)')
+      :(d.classList.contains('active')?'var(--sage)':'var(--border)');
+  });
+}
+
+btnNext.addEventListener('click',()=>goTo(current+1));
+btnPrev.addEventListener('click',()=>goTo(current-1));
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key===' '||e.key==='Enter'){e.preventDefault();goTo(current+1)}
+  else if(e.key==='ArrowLeft'||e.key==='Backspace'){e.preventDefault();goTo(current-1)}
+  else if(e.key==='Home'){e.preventDefault();goTo(1)}
+  else if(e.key==='End'){e.preventDefault();goTo(TOTAL)}
+  else if(e.key==='f'||e.key==='F'){
+    if(!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+});
+
+document.getElementById('deck').addEventListener('click',e=>{
+  if(e.target.closest('button')||e.target.closest('a')||e.target.closest('img')) return;
+  const x=e.clientX/window.innerWidth;
+  if(x<0.25) goTo(current-1); else if(x>0.75) goTo(current+1);
+});
+
+let tx=0;
+document.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
+document.addEventListener('touchend',e=>{
+  const dx=tx-e.changedTouches[0].clientX;
+  if(Math.abs(dx)>50) dx>0?goTo(current+1):goTo(current-1);
+},{passive:true});
+
+counter.textContent=`01 / ${pad(TOTAL)}`;
+const hash=parseInt(location.hash.replace('#',''));
+if(hash>=1&&hash<=TOTAL&&hash!==1) goTo(hash);
+</script>
+
 </body>
 </html>
