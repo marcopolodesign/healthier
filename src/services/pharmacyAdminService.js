@@ -5,6 +5,7 @@
  * pharmacy_mp_accounts instead of the professional's mp-connect.
  */
 import { supabase, toCamelCase, toSnakeCase } from '../lib/supabase'
+import { traerTodo } from '../lib/traerTodo'
 import { medicationOrdersService } from './medicationOrdersService'
 import { callEdgeFunction } from '../lib/edgeFunction'
 import { PRESCRIPTION_TYPE_LABELS } from '../lib/pharmacyExcel'
@@ -18,12 +19,12 @@ export const pharmacyAdminService = {
 
   // ── Catálogo ──────────────────────────────────────────────────────────
   async getCatalog() {
-    const { data, error } = await supabase
+    const data = await traerTodo(() => supabase
       .from('pharmacy_products')
       .select('*')
       .eq('pharmacy_id', PHARMACY_ID)
       .order('name')
-    if (error) throw error
+      .order('id'))
     return toCamelCase(data)
   },
 

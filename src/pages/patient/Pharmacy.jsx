@@ -252,6 +252,30 @@ function RecetaVigente({ receta, productos, cart, siguientes = [] }) {
   )
 }
 
+/**
+ * Con el catálogo completo (~3.400 productos) pintar todas las tarjetas
+ * juntas trababa el teléfono: se muestran de a tandas con "Ver más".
+ */
+const TANDA = 24
+function GrillaConMas({ items, render, className }) {
+  const [cuantos, setCuantos] = useState(TANDA)
+  useEffect(() => { setCuantos(TANDA) }, [items])
+  const faltan = items.length - cuantos
+  return (
+    <>
+      <div className={className}>{items.slice(0, cuantos).map(render)}</div>
+      {faltan > 0 && (
+        <button
+          onClick={() => setCuantos(c => c + TANDA * 2)}
+          className="mt-5 mx-auto block rounded-full bg-bg-surface px-5 py-3 text-sm text-text-primary"
+        >
+          Ver más ({faltan.toLocaleString('es-AR')})
+        </button>
+      )}
+    </>
+  )
+}
+
 export default function Pharmacy({ profile }) {
   const navigate = useNavigate()
   const [allProducts, setAllProducts] = useState([])
@@ -511,9 +535,7 @@ export default function Pharmacy({ profile }) {
                 {!query && showWithPhotoOnly && <p className="text-xs text-text-tertiary mt-1">Probá desactivar "Solo con foto" en Filtros</p>}
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                {filteredProducts.map(p => tarjeta(p))}
-              </div>
+              <GrillaConMas items={filteredProducts} render={p => tarjeta(p)} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" />
             )}
           </div>
         ) : (
@@ -545,9 +567,7 @@ export default function Pharmacy({ profile }) {
                 {ventaLibre.length === 0 ? (
                   <p className="px-4 text-text-secondary">Sin productos disponibles.</p>
                 ) : (
-                  <div className="px-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                    {ventaLibre.map(p => tarjeta(p))}
-                  </div>
+                  <GrillaConMas items={ventaLibre} render={p => tarjeta(p)} className="px-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" />
                 )}
               </div>
             </section>
@@ -581,9 +601,7 @@ export default function Pharmacy({ profile }) {
                   {conReceta.length > 0 && (
                     <div className="pt-8">
                       <TituloSeccion>Productos con receta</TituloSeccion>
-                      <div className="px-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                        {conReceta.map(p => tarjeta(p, true))}
-                      </div>
+                      <GrillaConMas items={conReceta} render={p => tarjeta(p, true)} className="px-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" />
                     </div>
                   )}
 

@@ -1,15 +1,16 @@
 import { supabase, toCamelCase } from '../lib/supabase'
+import { traerTodo } from '../lib/traerTodo'
 import { medicationOrdersService } from './medicationOrdersService'
 
 const PHARMACY_ID = medicationOrdersService.PHARMACY_ID
 
 export const pharmacyService = {
   async getAll() {
-    const { data, error } = await supabase
+    const data = await traerTodo(() => supabase
       .from('pharmacy_products')
       .select('*')
       .order('name')
-    if (error) throw error
+      .order('id'))
     return toCamelCase(data)
   },
 
@@ -55,13 +56,13 @@ export const pharmacyService = {
     const category = consultations?.[0]?.vertical
     if (!category) return []
 
-    const { data, error } = await supabase
+    const data = await traerTodo(() => supabase
       .from('pharmacy_products')
       .select('*')
       .eq('category', category)
       .eq('in_stock', true)
       .order('name')
-    if (error) throw error
+      .order('id'))
     return toCamelCase(data)
   },
 
@@ -100,12 +101,14 @@ export const pharmacyService = {
         .eq('patient_id', patientId)
         .eq('rcta_prescription_id', prescriptionId)
         .order('created_at', { ascending: true }),
-      supabase
+      traerTodo(() => supabase
         .from('pharmacy_products')
         .select('*')
         .eq('pharmacy_id', PHARMACY_ID)
         .eq('in_stock', true)
-        .not('medication_match', 'is', null),
+        .not('medication_match', 'is', null)
+        .order('id'))
+        .then(data => ({ data, error: null }), error => ({ data: null, error })),
       supabase
         .from('medication_orders')
         .select('id, status, created_at')
