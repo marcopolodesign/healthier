@@ -23,6 +23,8 @@ const FARMACIA_ALLOWLIST = [
   // Uri (sus dos cuentas) — sólo farmacia, no emergencias
   'uri.armanazqui@gmail.com',
   'uarmanazqui@gmail.com',
+  // Lauty — sólo farmacia
+  'lautyh10@gmail.com',
 ]
 
 export function farmaciaVisible(profile) {
