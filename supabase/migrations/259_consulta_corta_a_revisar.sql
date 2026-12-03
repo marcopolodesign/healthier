@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- 259 · Videoconsulta de menos de 1 minuto juntos → "a revisar", no `completed`
+-- 259 · Videoconsulta de menos de 2 minutos juntos → "a revisar", no `completed`
 --       (Mateo, 2026-12-03)
 --
 -- Casos reales en producción:
@@ -10,8 +10,9 @@
 --     a la profesional, en 3 sesiones). Mismo final: `closing` → `completed`.
 --
 -- Regla (spec de Mateo, ajustada el mismo día):
---   · Si profesional y paciente estuvieron juntos en la llamada MENOS DE 1
---     MINUTO (incluye 0: el paciente nunca entró), la consulta no pasa a
+--   · Si profesional y paciente estuvieron juntos en la llamada menos del
+--     umbral (120 s; arrancó en 1 minuto y Mateo lo subió el mismo día porque
+--     51c075cb tuvo 62–63 s) — incluye 0: el paciente nunca entró, la consulta no pasa a
 --     `completed`: pasa a `under_review` ("a revisar"), visible en
 --     /super-admin/consultas con el motivo.
 --   · Si el código de cierre fue verificado, hubo atención real: no se marca.
@@ -43,7 +44,7 @@
 --   Si después llega la medición de Daily y contradice a la de la bitácora, la
 --   Edge Function corrige (ver el comentario allí).
 --
--- El umbral vive en platform_settings.revision_umbral_segundos (60) para poder
+-- El umbral vive en platform_settings.revision_umbral_segundos (120) para poder
 -- moverlo sin migración.
 -- ─────────────────────────────────────────────────────────────────────────────
 
@@ -121,8 +122,27 @@ comment on column public.consultations.revision_respuesta is
 -- 2026-12-03: "a Nacho y al info de United sí o sí"). En staging se pisa con
 -- una casilla de prueba: nunca se les manda desde staging.
 alter table public.platform_settings
-  add column if not exists avisos_equipo_emails text[] not null
-    default array['arteaga.ignacio95@gmail.com', 'info@unitedhealth.com.ar'];
+  add column if not exists avisos_equipo_emails text[] not null default '{}';
+alter table public.platform_settings alter column avisos_equipo_emails set default '{}';
+-- Las casillas reales sólo en producción (la base cuyas funciones viven en
+-- aixjejdoofervrkggbkd); cualquier otra base —staging, una preview, una nueva—
+-- queda con la casilla de prueba. Sólo si todavía no se cargó nada a mano.
+do $$
+declare
+  v_base text;
+begin
+  select decrypted_secret into v_base from vault.decrypted_secrets where name = 'functions_base_url' limit 1;
+  update public.platform_settings
+     set avisos_equipo_emails = case
+           when coalesce(v_base, '') like '%aixjejdoofervrkggbkd%'
+             then array['arteaga.ignacio95@gmail.com', 'info@unitedhealth.com.ar']
+           else array['healthier@marcopolo.agency']
+         end
+   where id = 1 and avisos_equipo_emails = '{}';
+exception when others then
+  raise warning 'avisos_equipo_emails: no se pudo leer el entorno (%); queda vacío', sqlerrm;
+end;
+$$;
 comment on column public.platform_settings.avisos_equipo_emails is
   'Migración 259. Destinatarios del mail revision-equipo (consultas a revisar que necesitan acción del equipo).';
 
@@ -130,6 +150,7 @@ comment on column public.platform_settings.avisos_equipo_emails is
 alter table public.platform_settings
   add column if not exists revision_umbral_segundos int not null default 120;
 alter table public.platform_settings alter column revision_umbral_segundos set default 120;
+update public.platform_settings set revision_umbral_segundos = 120 where id = 1 and revision_umbral_segundos = 60;
 comment on column public.platform_settings.revision_umbral_segundos is
   'Migración 259. Una videoconsulta con menos de estos segundos juntos queda a revisar en vez de completed.';
 
@@ -239,6 +260,8 @@ begin
     new.revision_respuesta        := old.revision_respuesta;
     new.revision_respondida_at    := old.revision_respondida_at;
     new.revision_resuelta_at      := old.revision_resuelta_at;
+    new.aviso_equipo_motivo       := old.aviso_equipo_motivo;
+    new.aviso_equipo_enviado_at   := old.aviso_equipo_enviado_at;
   end if;
 
   -- Salir de la revisión: sólo por las RPC de abajo, el servidor o un admin.
@@ -288,6 +311,8 @@ begin
       new.revision_respuesta := null;
       new.revision_respondida_at := null;
       new.revision_resuelta_at := null;
+      new.aviso_equipo_motivo := null;
+      new.aviso_equipo_enviado_at := null;
       new.revision_motivo := case
         when v_seg = 0 then 'El paciente no estuvo en la llamada junto al profesional'
         else format('Estuvieron juntos %s segundos en la llamada', v_seg)
@@ -518,6 +543,19 @@ begin
     perform public.avisar_equipo_revision(v_id, 'Quiere reprogramar y en 24 horas no eligió un horario');
     v_n := v_n + 1;
   end loop;
+  -- Inmediata a revisar sin respuesta a los 3 días: la retención de la tarjeta
+  -- vence a los ~7 y no se completa sola (ver completar_revisiones_sin_respuesta).
+  for v_id in
+    select id from public.consultations
+     where status = 'under_review'
+       and coalesce(is_on_demand, false)
+       and revision_respuesta is null
+       and aviso_equipo_enviado_at is null
+       and revision_desde < now() - interval '3 days'
+  loop
+    perform public.avisar_equipo_revision(v_id, 'Consulta inmediata a revisar sin respuesta del paciente: la retención de la tarjeta vence en pocos días');
+    v_n := v_n + 1;
+  end loop;
   return v_n;
 end;
 $$;
@@ -669,6 +707,8 @@ begin
          segundos_juntos          = null,
          segundos_juntos_fuente   = null,
          segundos_juntos_medido_at = null,
+         aviso_equipo_motivo      = null,
+         aviso_equipo_enviado_at  = null,
          daily_room_url           = null,
          daily_room_name          = null,
          updated_at               = now()
@@ -740,10 +780,16 @@ begin
        set status = 'completed',
            completed_at = coalesce(completed_at, now()),
            revision_resuelta_at = now(),
+           -- Sin el mail de resumen una semana tarde de algo que quizás no pasó.
+           mail_post_enviado_at = coalesce(mail_post_enviado_at, now()),
            updated_at = now()
      where status = 'under_review'
        and revision_respuesta is null
        and revision_desde < now() - interval '7 days'
+       -- La inmediata tiene la tarjeta retenida y MP la suelta a los ~7 días:
+       -- completarla ahí dispararía un cobro que ya no existe. Va al equipo
+       -- antes (ver avisar_revisiones_trabadas).
+       and not coalesce(is_on_demand, false)
     returning id
   )
   select count(*) into v_n from hechas;
