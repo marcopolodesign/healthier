@@ -206,6 +206,20 @@ begin
     v_admin := coalesce(public.get_my_role(), '') in ('admin', 'super_admin');
   end if;
 
+  -- La medición y la revisión no las escribe un cliente: si vienen en el mismo
+  -- UPDATE que cambia el estado (p.ej. status='completed' con
+  -- segundos_juntos=999, fuente='daily'), se descartan antes de decidir.
+  if v_uid is not null and not v_admin and not v_rpc then
+    new.segundos_juntos           := old.segundos_juntos;
+    new.segundos_juntos_fuente    := old.segundos_juntos_fuente;
+    new.segundos_juntos_medido_at := old.segundos_juntos_medido_at;
+    new.revision_motivo           := old.revision_motivo;
+    new.revision_desde            := old.revision_desde;
+    new.revision_respuesta        := old.revision_respuesta;
+    new.revision_respondida_at    := old.revision_respondida_at;
+    new.revision_resuelta_at      := old.revision_resuelta_at;
+  end if;
+
   -- Salir de la revisión: sólo por las RPC de abajo, el servidor o un admin.
   if old.status = 'under_review' and v_uid is not null and not v_admin and not v_rpc then
     raise exception 'Esta consulta está en revisión.'

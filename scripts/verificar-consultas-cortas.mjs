@@ -180,6 +180,13 @@ try {
   }
   await paciente.c.from('consultations').update({ revision_respuesta: 'estuvo_bien' }).eq('id', nunca)
   ;(await leer(nunca)).revision_respuesta == null ? ok('el paciente no escribe la respuesta sin la RPC') : mal('el paciente escribió revision_respuesta directo')
+  const trucha = await consultaCerrando(ctx, [[0, 'professional', 'call_joined']], { cierreHaceMin: 1 })
+  await pro.c.from('consultations')
+    .update({ status: 'completed', segundos_juntos: 999, segundos_juntos_fuente: 'daily' }).eq('id', trucha)
+  const tr = await leer(trucha)
+  tr.status === 'under_review' && tr.segundos_juntos !== 999
+    ? ok('el profesional no esquiva la revisión mandando segundos_juntos inventados')
+    : mal(`con segundos_juntos inventados quedó ${tr.status} / ${tr.segundos_juntos}`)
   const { error: eAjeno } = await pro.c.rpc('responder_revision_consulta', { p_consultation_id: nunca, p_respuesta: 'estuvo_bien' })
   eAjeno ? ok('el profesional no puede responder por el paciente') : mal('el profesional respondió la revisión')
 
