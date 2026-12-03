@@ -114,9 +114,12 @@ Deno.serve(async (req) => {
     }
   }
 
-  const totalParticipantes = sesiones.reduce((n, s) => n + (s.participants?.length ?? 0), 0)
-  if (totalParticipantes > 0 && sinUbicar === totalParticipantes) {
-    return json({ skipped: true, reason: 'no se pudo ubicar a ningún participante' })
+  // Sin las dos puntas ubicadas no se guarda nada: Daily puede tardar en
+  // publicar la sesión recién cortada, y un 0 'daily' le ganaría a la bitácora
+  // sin que nadie lo corrija. Si el paciente de verdad no entró, la bitácora
+  // también da 0 y la consulta queda a revisar igual.
+  if (!pro.length || !pac.length) {
+    return json({ skipped: true, reason: 'Daily no tiene a las dos partes', pro: pro.length, pac: pac.length, sinUbicar })
   }
 
   const segundos = segundosSuperpuestos(pro, pac)

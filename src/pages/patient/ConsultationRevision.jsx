@@ -31,6 +31,7 @@ export default function ConsultationRevision() {
   const [cargando, setCargando] = useState(true)
   const [enviando, setEnviando] = useState(false)
   const [schedule, setSchedule] = useState([])
+  const [agendaCargada, setAgendaCargada] = useState(false)
   const [ocupadas, setOcupadas] = useState([])
   const [slotMin, setSlotMin] = useState(DEFAULT_SLOT_DURATION_MINUTES)
   const [fecha, setFecha] = useState('')
@@ -45,13 +46,15 @@ export default function ConsultationRevision() {
   }, [id])
 
   const quiereReprogramar = c?.status === 'under_review' && c?.revisionRespuesta === 'reprogramar'
+  // Una inmediata no tiene agenda: "tuve un problema" lo resuelve el equipo.
+  const inmediata = Boolean(c?.isOnDemand)
 
   useEffect(() => {
-    if (!quiereReprogramar || !c?.professionalId) return
+    if (!quiereReprogramar || inmediata || !c?.professionalId) return
     Promise.all([
       availabilityService.getSchedule(c.professionalId),
       consultationsService.getByProfessional(c.professionalId).catch(() => []),
-    ]).then(([s, cs]) => { setSchedule(s); setOcupadas(cs) }).catch(() => {})
+    ]).then(([s, cs]) => { setSchedule(s ?? []); setOcupadas(cs) }).catch(() => setSchedule([])).finally(() => setAgendaCargada(true))
   }, [quiereReprogramar, c?.professionalId])
 
   const responder = async (respuesta) => {
@@ -134,6 +137,14 @@ export default function ConsultationRevision() {
         </button>
       </div>
     )
+  } else if (quiereReprogramar && inmediata) {
+    contenido = (
+      <div className="flex flex-col items-center text-center gap-4 mt-20">
+        <CheckCircle className="w-12 h-12 text-brand" weight="fill" />
+        <h1 className="font-serif font-light text-[28px] leading-tight text-text-primary">Gracias por avisarnos</h1>
+        <p className="text-[15px] text-text-secondary">Te vamos a escribir para resolverlo, sin volver a pagar.</p>
+      </div>
+    )
   } else if (!quiereReprogramar) {
     contenido = (
       <div className="flex flex-col gap-6 mt-10">
@@ -141,12 +152,14 @@ export default function ConsultationRevision() {
         <div>
           <h1 className="font-serif font-light text-[30px] leading-[1.1] text-text-primary">¿Tuviste un problema?</h1>
           <p className="mt-2 text-[15px] text-text-secondary leading-relaxed">
-            La consulta terminó muy rápido. Si necesitás, la reprogramamos con {pro}, sin volver a pagar.
+            {inmediata
+              ? 'La consulta terminó muy rápido. Contanos y lo resolvemos, sin volver a pagar.'
+              : `La consulta terminó muy rápido. Si necesitás, la reprogramamos con ${pro}, sin volver a pagar.`}
           </p>
         </div>
         <div className="flex flex-col gap-2 mt-2">
           <button disabled={enviando} onClick={() => responder('reprogramar')} className="w-full py-4 rounded-full bg-brand text-white text-[16px] hover:bg-brand-hover disabled:opacity-60">
-            Sí, reprogramar
+            {inmediata ? 'Sí, tuve un problema' : 'Sí, reprogramar'}
           </button>
           <button disabled={enviando} onClick={() => responder('estuvo_bien')} className="w-full py-3 text-[15px] text-text-primary disabled:opacity-60">
             No, estuvo bien
@@ -159,10 +172,10 @@ export default function ConsultationRevision() {
       <div className="flex flex-col gap-6 mt-8">
         <Encabezado />
         <h1 className="font-serif font-light text-[28px] leading-[1.1] text-text-primary">Elegí otro horario</h1>
-        {schedule.length > 0 && fechasConAgenda.length === 0 && (
+        {agendaCargada && fechasConAgenda.length === 0 && (
           <p className="text-[14px] text-text-secondary">No hay horarios en las próximas dos semanas. Te vamos a escribir para coordinar.</p>
         )}
-        {schedule.length === 0 && (
+        {!agendaCargada && (
           <p className="text-[14px] text-text-secondary">Buscando horarios…</p>
         )}
         <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1">

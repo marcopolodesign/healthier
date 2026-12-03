@@ -147,8 +147,12 @@ as $$
     select a.lado,
            tstzrange(a.t, greatest(a.t, coalesce(
              (select min(b.t) from ev b
-               where b.lado = a.lado and b.t > a.t
-                 and b.event in ('call_left', 'call_page_opened', 'call_joined')),
+               where b.t > a.t
+                 and ((b.lado = a.lado and b.event in ('call_left', 'call_page_opened', 'call_joined'))
+                      -- el paciente que cierra la pestaña no manda call_left: lo
+                      -- corta lo que vio la web del profesional (owner=false).
+                      or (a.lado = 'patient' and b.event = 'call_participant_left'
+                          and coalesce((b.detail->>'owner')::boolean, false) = false))),
              (select closing_started_at from c),
              now())), '[]') as r
       from ev a
@@ -238,7 +242,8 @@ begin
      and not v_admin
      and coalesce(new.modality, 'video') <> 'presencial'
      and new.emergency_id is null
-     and new.closing_code_verified_at is null then
+     -- El guardado (lo escribe verificar_codigo_de_cierre); el del mismo UPDATE no cuenta.
+     and old.closing_code_verified_at is null then
 
     select coalesce(revision_umbral_segundos, 60) into v_umbral from public.platform_settings where id = 1;
     v_umbral := coalesce(v_umbral, 60);
@@ -287,30 +292,31 @@ create trigger consultations_a_revision_corta
 create or replace function public.proteger_columnas_de_revision()
 returns trigger
 language plpgsql
-security definer
+-- SECURITY INVOKER a propósito: `current_user` es 'authenticated' en un UPDATE
+-- directo por la API y el dueño de la función adentro de una RPC SECURITY
+-- DEFINER (verificar_codigo_de_cierre, las de esta migración, el cron). Así se
+-- distingue al cliente sin depender de flags.
 set search_path to 'public'
 as $$
 begin
-  if auth.uid() is null
-     or coalesce(current_setting('healthier.revision_rpc', true), '') = '1'
+  if current_user not in ('authenticated', 'anon')
      or coalesce(public.get_my_role(), '') in ('admin', 'super_admin') then
     return new;
   end if;
-  -- El desvío de arriba las escribe dentro del mismo UPDATE del cliente que
-  -- cierra; en ese caso el estado nuevo es under_review o lo midió el trigger.
-  if new.status = 'under_review' and old.status is distinct from 'under_review' then
-    return new;
-  end if;
-  if new.status = 'completed' and old.status in ('in_progress', 'closing') then
-    return new;
-  end if;
-  if new.segundos_juntos is distinct from old.segundos_juntos
-     or new.segundos_juntos_fuente is distinct from old.segundos_juntos_fuente
-     or new.revision_motivo is distinct from old.revision_motivo
-     or new.revision_desde is distinct from old.revision_desde
-     or new.revision_respuesta is distinct from old.revision_respuesta
-     or new.revision_respondida_at is distinct from old.revision_respondida_at
-     or new.revision_resuelta_at is distinct from old.revision_resuelta_at then
+  -- El desvío (consultations_a_revision_corta) ya puso la medición y la
+  -- revisión en lo guardado o en lo que calculó él; acá sólo se frena lo que un
+  -- cliente intente escribir por su cuenta, incluido el código verificado.
+  if (new.closing_code_verified_at is distinct from old.closing_code_verified_at)
+     or ((new.segundos_juntos is distinct from old.segundos_juntos
+          or new.segundos_juntos_fuente is distinct from old.segundos_juntos_fuente
+          or new.revision_motivo is distinct from old.revision_motivo
+          or new.revision_desde is distinct from old.revision_desde
+          or new.revision_respuesta is distinct from old.revision_respuesta
+          or new.revision_respondida_at is distinct from old.revision_respondida_at
+          or new.revision_resuelta_at is distinct from old.revision_resuelta_at)
+         and not (new.status is distinct from old.status
+                  and old.status in ('in_progress', 'closing')
+                  and new.status in ('completed', 'under_review'))) then
     raise exception 'Esos datos de la consulta no se pueden cambiar.'
       using errcode = 'check_violation', hint = 'revision_protegida';
   end if;
@@ -343,8 +349,11 @@ drop trigger if exists consultations_medir_llamada on public.consultations;
 create trigger consultations_medir_llamada
   after update of status on public.consultations
   for each row
-  when (new.status in ('closing', 'under_review') and old.status is distinct from new.status
-        and new.daily_room_name is not null)
+  -- `completed` también: un cierre directo desde in_progress (el profesional o
+  -- el cron) se decide con la bitácora, y Daily corrige después si hace falta.
+  when (new.status in ('closing', 'under_review', 'completed') and old.status is distinct from new.status
+        and new.daily_room_name is not null
+        and coalesce(new.modality, 'video') <> 'presencial')
   execute function public.pedir_medicion_de_llamada();
 
 -- ── 6 · Avisar al paciente: mail con la pregunta ────────────────────────────
@@ -482,6 +491,12 @@ begin
          revision_respondida_at   = coalesce(revision_respondida_at, now()),
          revision_resuelta_at     = now(),
          closing_started_at       = null,
+         closing_notes            = null,
+         closing_skipped_code_reason = null,
+         closing_code_verified_at = null,
+         closing_code_attempts    = 0,
+         patient_ended_at         = null,
+         professional_ended_at    = null,
          patient_waiting_since    = null,
          patient_admitted_at      = null,
          started_at               = null,
@@ -516,6 +531,31 @@ $$;
 
 revoke all on function public.reprogramar_consulta_en_revision(uuid, timestamptz) from public, anon;
 grant execute on function public.reprogramar_consulta_en_revision(uuid, timestamptz) to authenticated;
+
+-- ── 7bis · Sin el push "el profesional confirmó tu turno" al reprogramar ────
+-- Volver de la revisión a `confirmed` no es una confirmación del profesional:
+-- el aviso que corresponde es el mail `reprogramada`. Misma función que la
+-- 198/150, con la salida temprana para ese caso.
+create or replace function public.avisar_estado_al_paciente()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+begin
+  if new.patient_id is null then return new; end if;
+  if old.status = 'under_review' then return new; end if;
+  if new.status = 'confirmed' then
+    -- Consulta inmediata: "confirmada" no es un turno; ya se avisó al aceptar.
+    if coalesce(new.is_on_demand, false) then return new; end if;
+    perform public.enviar_push_tipo(
+      new.patient_id, 'turno-confirmado', jsonb_build_object('consultationId', new.id));
+  elsif new.status = 'in_progress' then
+    perform public.enviar_push_tipo(
+      new.patient_id, 'profesional-listo', jsonb_build_object('consultationId', new.id));
+  end if;
+  return new;
+end; $function$;
 
 -- ── 8 · El cron que cierra lo colgado, agendado en todos los entornos ───────
 -- (staging no lo tenía: la 089 lo agenda sólo si pg_cron ya estaba).
