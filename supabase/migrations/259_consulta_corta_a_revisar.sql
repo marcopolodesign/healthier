@@ -98,7 +98,10 @@ alter table public.consultations
   add column if not exists revision_desde             timestamptz,
   add column if not exists revision_respuesta         text,
   add column if not exists revision_respondida_at     timestamptz,
-  add column if not exists revision_resuelta_at       timestamptz;
+  add column if not exists revision_resuelta_at       timestamptz,
+  -- Aviso al equipo cuando la revisión sólo se resuelve a mano (ver §7quater).
+  add column if not exists aviso_equipo_motivo        text,
+  add column if not exists aviso_equipo_enviado_at    timestamptz;
 
 alter table public.consultations drop constraint if exists consultations_revision_respuesta_check;
 alter table public.consultations add constraint consultations_revision_respuesta_check
@@ -114,8 +117,19 @@ comment on column public.consultations.revision_motivo is
 comment on column public.consultations.revision_respuesta is
   'Migración 259. Respuesta del paciente a "¿Tuviste un problema? ¿Necesitás reprogramar?": reprogramar | estuvo_bien.';
 
+-- A quién se le avisa cuando algo de esta feature se resuelve a mano (Mateo,
+-- 2026-12-03: "a Nacho y al info de United sí o sí"). En staging se pisa con
+-- una casilla de prueba: nunca se les manda desde staging.
 alter table public.platform_settings
-  add column if not exists revision_umbral_segundos int not null default 60;
+  add column if not exists avisos_equipo_emails text[] not null
+    default array['arteaga.ignacio95@gmail.com', 'info@unitedhealth.com.ar'];
+comment on column public.platform_settings.avisos_equipo_emails is
+  'Migración 259. Destinatarios del mail revision-equipo (consultas a revisar que necesitan acción del equipo).';
+
+-- 120 s (Mateo, 2026-12-03): con 60 no entraba 51c075cb (62–63 s juntos).
+alter table public.platform_settings
+  add column if not exists revision_umbral_segundos int not null default 120;
+alter table public.platform_settings alter column revision_umbral_segundos set default 120;
 comment on column public.platform_settings.revision_umbral_segundos is
   'Migración 259. Una videoconsulta con menos de estos segundos juntos queda a revisar en vez de completed.';
 
@@ -253,8 +267,8 @@ begin
      -- El guardado (lo escribe verificar_codigo_de_cierre); el del mismo UPDATE no cuenta.
      and old.closing_code_verified_at is null then
 
-    select coalesce(revision_umbral_segundos, 60) into v_umbral from public.platform_settings where id = 1;
-    v_umbral := coalesce(v_umbral, 60);
+    select coalesce(revision_umbral_segundos, 120) into v_umbral from public.platform_settings where id = 1;
+    v_umbral := coalesce(v_umbral, 120);
 
     if new.segundos_juntos_fuente = 'daily' and new.segundos_juntos is not null then
       v_seg := new.segundos_juntos;
@@ -321,7 +335,9 @@ begin
           or new.revision_desde is distinct from old.revision_desde
           or new.revision_respuesta is distinct from old.revision_respuesta
           or new.revision_respondida_at is distinct from old.revision_respondida_at
-          or new.revision_resuelta_at is distinct from old.revision_resuelta_at)
+          or new.revision_resuelta_at is distinct from old.revision_resuelta_at
+          or new.aviso_equipo_motivo is distinct from old.aviso_equipo_motivo
+          or new.aviso_equipo_enviado_at is distinct from old.aviso_equipo_enviado_at)
          and not (new.status is distinct from old.status
                   and old.status in ('in_progress', 'closing', 'confirmed')
                   and new.status in ('completed', 'under_review'))) then
@@ -420,6 +436,103 @@ create trigger consultation_events_sellar
   before insert on public.consultation_events
   for each row execute function public.sellar_evento_de_consulta();
 
+-- ── 7quater · Aviso al equipo: lo que sólo se resuelve a mano ───────────────
+-- Una vez por consulta (la marca `aviso_equipo_enviado_at` es la que evita el
+-- duplicado). No se avisa por el simple paso a "a revisar": eso espera al
+-- paciente. Sí cuando:
+--   · el paciente quiere reprogramar una inmediata (no tiene agenda);
+--   · quiere reprogramar y el profesional no tiene agenda cargada;
+--   · quiere reprogramar y no encontró horario en 14 días (lo reporta su
+--     pantalla con `avisar_sin_horarios_para_reprogramar`);
+--   · dijo que quiere reprogramar y a las 24 h todavía no eligió horario.
+create or replace function public.avisar_equipo_revision(p_consultation_id uuid, p_motivo text)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_ok boolean;
+begin
+  perform set_config('healthier.revision_rpc', '1', true);
+  update public.consultations
+     set aviso_equipo_motivo = p_motivo,
+         aviso_equipo_enviado_at = now()
+   where id = p_consultation_id
+     and status = 'under_review'
+     and aviso_equipo_enviado_at is null
+  returning true into v_ok;
+  perform set_config('healthier.revision_rpc', '', true);
+  if coalesce(v_ok, false) then
+    perform public.enviar_mail(jsonb_build_object('tipo', 'revision-equipo', 'consultationId', p_consultation_id));
+  end if;
+end;
+$$;
+revoke all on function public.avisar_equipo_revision(uuid, text) from public, anon, authenticated;
+
+-- La llama la pantalla del paciente cuando el selector no encontró ningún
+-- horario. Sólo puede marcar su propia consulta, a revisar y con "reprogramar":
+-- lo peor que puede hacer es mandarle un mail al equipo, una vez.
+create or replace function public.avisar_sin_horarios_para_reprogramar(p_consultation_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_row public.consultations%rowtype;
+begin
+  select * into v_row from public.consultations where id = p_consultation_id;
+  if not found or auth.uid() is null
+     or (v_row.patient_id is distinct from auth.uid()
+         and not public.es_titular_de(auth.uid(), v_row.patient_id)) then
+    raise exception 'No autorizado';
+  end if;
+  if v_row.status = 'under_review' and v_row.revision_respuesta = 'reprogramar' then
+    perform public.avisar_equipo_revision(p_consultation_id,
+      'Quiere reprogramar y el profesional no tiene horarios libres en los próximos 14 días');
+  end if;
+end;
+$$;
+revoke all on function public.avisar_sin_horarios_para_reprogramar(uuid) from public, anon;
+grant execute on function public.avisar_sin_horarios_para_reprogramar(uuid) to authenticated;
+
+-- Cron: "quiere reprogramar" sin horario elegido a las 24 h.
+create or replace function public.avisar_revisiones_trabadas()
+returns int
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_id uuid;
+  v_n int := 0;
+begin
+  for v_id in
+    select id from public.consultations
+     where status = 'under_review'
+       and revision_respuesta = 'reprogramar'
+       and aviso_equipo_enviado_at is null
+       and revision_respondida_at < now() - interval '24 hours'
+  loop
+    perform public.avisar_equipo_revision(v_id, 'Quiere reprogramar y en 24 horas no eligió un horario');
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end;
+$$;
+revoke all on function public.avisar_revisiones_trabadas() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron')
+     and not exists (select 1 from cron.job where jobname = 'avisar-revisiones-trabadas') then
+    perform cron.schedule('avisar-revisiones-trabadas', '41 * * * *',
+      $cron$select public.avisar_revisiones_trabadas()$cron$);
+  end if;
+end;
+$$;
+
 -- ── 7 · La respuesta del paciente ───────────────────────────────────────────
 create or replace function public.responder_revision_consulta(
   p_consultation_id uuid,
@@ -477,6 +590,17 @@ begin
   insert into public.consultation_events (consultation_id, actor_id, actor_role, event, detail)
   values (p_consultation_id, auth.uid(), 'patient', 'revision_respondida',
           jsonb_build_object('respuesta', p_respuesta));
+
+  -- Lo que no se puede resolver solo: al equipo, ya.
+  if p_respuesta = 'reprogramar' then
+    if coalesce(v_row.is_on_demand, false) then
+      perform public.avisar_equipo_revision(p_consultation_id,
+        'Consulta inmediata: el paciente tuvo un problema y hay que resolverlo a mano');
+    elsif not exists (select 1 from public.professional_schedules s where s.professional_id = v_row.professional_id) then
+      perform public.avisar_equipo_revision(p_consultation_id,
+        'Quiere reprogramar y el profesional no tiene agenda cargada');
+    end if;
+  end if;
 
   return v_row;
 end;
@@ -596,6 +720,47 @@ begin
   end if;
   return new;
 end; $function$;
+
+-- ── 7ter · Sin respuesta en 7 días → completada (Mateo, 2026-12-03) ─────────
+-- Si el paciente no contesta la pregunta, la consulta no queda a revisar para
+-- siempre. Sólo las que nadie contestó: "quiere reprogramar" sin horario
+-- elegido la sigue soporte a mano. No mueve plata: completar es lo que habría
+-- pasado sin la revisión.
+create or replace function public.completar_revisiones_sin_respuesta()
+returns int
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_n int;
+begin
+  with hechas as (
+    update public.consultations
+       set status = 'completed',
+           completed_at = coalesce(completed_at, now()),
+           revision_resuelta_at = now(),
+           updated_at = now()
+     where status = 'under_review'
+       and revision_respuesta is null
+       and revision_desde < now() - interval '7 days'
+    returning id
+  )
+  select count(*) into v_n from hechas;
+  return v_n;
+end;
+$$;
+revoke all on function public.completar_revisiones_sin_respuesta() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron')
+     and not exists (select 1 from cron.job where jobname = 'completar-revisiones-sin-respuesta') then
+    perform cron.schedule('completar-revisiones-sin-respuesta', '23 * * * *',
+      $cron$select public.completar_revisiones_sin_respuesta()$cron$);
+  end if;
+end;
+$$;
 
 -- ── 8 · El cron que cierra lo colgado, agendado en todos los entornos ───────
 -- (staging no lo tenía: la 089 lo agenda sólo si pg_cron ya estaba).

@@ -67,7 +67,7 @@ const creadas = []
 const hace = (seg, base = Date.now()) => new Date(base - seg * 1000).toISOString()
 
 /** Consulta de video en `closing`, con la bitácora que se le pase (seg relativos al inicio). */
-async function consultaCerrando(ctx, eventos, { codigoVerificado = false, cierreHaceMin = 15 } = {}) {
+async function consultaCerrando(ctx, eventos, { codigoVerificado = false, cierreHaceMin = 15, inmediata = false } = {}) {
   const inicio = Date.now() - (cierreHaceMin * 60 + 600) * 1000
   const { data: c, error } = await admin.from('consultations').insert({
     patient_id: ctx.paciente.id,
@@ -78,6 +78,7 @@ async function consultaCerrando(ctx, eventos, { codigoVerificado = false, cierre
     payment_status: 'exempt',
     daily_room_url: 'https://healthier.daily.co/sala-de-prueba-259',
     daily_room_name: 'sala-de-prueba-259',
+    is_on_demand: inmediata,
     mail_reserva_enviado_at: new Date().toISOString(),
   }).select('id').single()
   if (error) throw new Error(`no se pudo crear la consulta: ${error.message}`)
@@ -253,6 +254,49 @@ try {
       ? ok(`turno nuevo ${nuevo} confirmed, mismo pago (${r.payment_status})`)
       : mal(`reprogramada quedó ${r.status} ${r.scheduled_at} ${r.payment_status}`)
   }
+
+  // ── Aviso al equipo (Nacho + info@; en staging, la casilla de prueba) ───
+  console.log('\n── Lo que sólo se resuelve a mano le llega al equipo, una vez')
+  const { data: psMail } = await admin.from('platform_settings').select('avisos_equipo_emails').eq('id', 1).single()
+  nota(`destinatarios: ${psMail?.avisos_equipo_emails?.join(', ')}`)
+  if ((psMail?.avisos_equipo_emails ?? []).some(m => /unitedhealth|arteaga/.test(m))) mal('staging tiene las casillas reales del equipo')
+  const inm = await consultaCerrando(ctx, [[0, 'professional', 'call_joined']], { cierreHaceMin: 1, inmediata: true })
+  await pro.c.rpc('completar_cierre_de_consulta', { p_consultation_id: inm, p_closing_notes: null, p_motivo_sin_codigo: 'x' })
+  const { error: eInm } = await paciente.c.rpc('responder_revision_consulta', { p_consultation_id: inm, p_respuesta: 'reprogramar' })
+  if (eInm) mal(`inmediata "reprogramar": ${eInm.message}`)
+  const { data: av1 } = await admin.from('consultations').select('aviso_equipo_motivo, aviso_equipo_enviado_at').eq('id', inm).single()
+  av1?.aviso_equipo_enviado_at ? ok(`inmediata con problema → aviso al equipo: "${av1.aviso_equipo_motivo}"`) : mal('la inmediata con problema no avisó al equipo')
+  await paciente.c.rpc('avisar_sin_horarios_para_reprogramar', { p_consultation_id: inm })
+  const { data: av2 } = await admin.from('consultations').select('aviso_equipo_enviado_at').eq('id', inm).single()
+  av2?.aviso_equipo_enviado_at === av1?.aviso_equipo_enviado_at ? ok('no se duplica') : mal('el aviso se marcó dos veces')
+  const { error: eAjenoAviso } = await pro.c.rpc('avisar_sin_horarios_para_reprogramar', { p_consultation_id: inm })
+  eAjenoAviso ? ok('el profesional no puede disparar el aviso') : mal('el profesional disparó el aviso')
+  // Los mails, en email_log (salen por pg_net: se espera un poco).
+  let mails = []
+  for (let i = 0; i < 20 && mails.length < 2; i++) {
+    await new Promise(res => setTimeout(res, 1500))
+    mails = (await admin.from('email_log').select('tipo, destinatario, estado').eq('consultation_id', inm)).data ?? []
+  }
+  const eq = mails.filter(m => m.tipo === 'revision-equipo')
+  const pac = mails.filter(m => m.tipo === 'a-revisar')
+  eq.length === 1 ? ok(`mail al equipo: ${eq.map(m => `${m.destinatario} (${m.estado})`).join(', ')}`) : mal(`mails al equipo: ${JSON.stringify(eq)}`)
+  pac.length === 1 ? ok(`mail "¿Tuviste un problema?" al paciente: ${pac[0].destinatario} (${pac[0].estado})`) : mal(`mail al paciente: ${JSON.stringify(pac)}`)
+
+  console.log('\n── Los crons de la revisión')
+  const vieja = await consultaCerrando(ctx, [], { cierreHaceMin: 1 })
+  await pro.c.rpc('completar_cierre_de_consulta', { p_consultation_id: vieja, p_closing_notes: null, p_motivo_sin_codigo: 'x' })
+  await admin.from('consultations').update({ revision_desde: hace(8 * 86400) }).eq('id', vieja)
+  await admin.rpc('completar_revisiones_sin_respuesta')
+  ;(await leer(vieja)).status === 'completed' ? ok('sin respuesta en 7 días → completed') : mal('a los 7 días sin respuesta no se completó')
+
+  const trabada = await consultaCerrando(ctx, [], { cierreHaceMin: 1 })
+  await pro.c.rpc('completar_cierre_de_consulta', { p_consultation_id: trabada, p_closing_notes: null, p_motivo_sin_codigo: 'x' })
+  await paciente.c.rpc('responder_revision_consulta', { p_consultation_id: trabada, p_respuesta: 'reprogramar' })
+  await admin.from('consultations').update({ revision_respondida_at: hace(25 * 3600) }).eq('id', trabada)
+  await admin.rpc('avisar_revisiones_trabadas')
+  const { data: tr2 } = await admin.from('consultations').select('status, aviso_equipo_motivo').eq('id', trabada).single()
+  tr2?.aviso_equipo_motivo && tr2.status === 'under_review'
+    ? ok(`"reprogramar" sin horario a las 24 h → aviso al equipo y sigue a revisar`) : mal(`trabada: ${JSON.stringify(tr2)}`)
 } catch (e) {
   mal(e.message)
 } finally {

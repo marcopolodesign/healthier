@@ -35,6 +35,7 @@ const TIPOS = {
   'cancelada':         'Turno cancelado',
   'reprogramada':      'Turno reprogramado',
   'a-revisar':         'Consulta a revisar',
+  'revision-equipo':   'Revisión para el equipo',
   'pedido-confirmado': 'Pedido de farmacia',
   'pedido-estado':     'Estado del pedido',
   'receta':            'Receta emitida',

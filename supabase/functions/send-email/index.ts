@@ -416,6 +416,27 @@ Deno.serve(async (req) => {
         ])
       }
 
+      case 'revision-equipo': {
+        const c = await requiereConsulta(sb, body.consultationId)
+        if (!c) return json({ error: 'Consulta no encontrada' }, 404)
+        const [{ data: extra }, { data: ps }] = await Promise.all([
+          sb.from('consultations')
+            .select('aviso_equipo_motivo, revision_motivo, segundos_juntos, segundos_juntos_fuente')
+            .eq('id', c.base.id).single(),
+          sb.from('platform_settings').select('avisos_equipo_emails').eq('id', 1).single(),
+        ])
+        const destinos: string[] = (ps?.avisos_equipo_emails ?? []).filter(Boolean)
+        if (!destinos.length) return json({ skipped: true, reason: 'sin destinatarios en platform_settings.avisos_equipo_emails' })
+        const mail = T.revisionParaElEquipo({
+          ...c.base,
+          motivoEquipo: extra?.aviso_equipo_motivo ?? 'Necesita acción del equipo',
+          motivoRevision: extra?.revision_motivo ?? null,
+          segundosJuntos: extra?.segundos_juntos ?? null,
+          fuente: extra?.segundos_juntos_fuente ?? null,
+        })
+        return await salida({ consultationId: c.base.id }, destinos.map(to => ({ to, ...mail })))
+      }
+
       case 'cancelada': {
         const c = await requiereConsulta(sb, body.consultationId)
         if (!c) return json({ error: 'Consulta no encontrada' }, 404)

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CalendarCheck, MagnifyingGlass, VideoCamera, MapPin, Lightning, CircleNotch, Trash, NavigationArrow } from '@phosphor-icons/react'
 import { consultationsService } from '../../services/consultationsService'
 import { arrivalsService, esReciente } from '../../services/arrivalsService'
@@ -100,6 +101,19 @@ export default function SuperAdminConsultas() {
   }
 
   useEffect(() => { load() }, [incluirPrueba]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // `?id=` abre esa consulta (el link del mail "Hay que resolver una consulta").
+  // Si la lista no la trae (cuenta de prueba filtrada), se lee sola.
+  const [params] = useSearchParams()
+  const idPedido = params.get('id')
+  const [abiertaDelLink, setAbiertaDelLink] = useState(false)
+  useEffect(() => {
+    if (!idPedido || abiertaDelLink || loading) return
+    setAbiertaDelLink(true)
+    const enLista = consultations.find(c => c.id === idPedido)
+    if (enLista) openDetail(enLista)
+    else consultationsService.getById(idPedido).then(c => c && openDetail(c)).catch(() => {})
+  }, [idPedido, loading, consultations]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /*
    * Quién está yendo al consultorio ahora mismo. Es operación de la
@@ -328,7 +342,7 @@ export default function SuperAdminConsultas() {
                         <StatusBadge status={c.status} />
                         {c.status === 'under_review' && (
                           <p className="text-xs text-amber-700 mt-0.5 max-w-[180px]">
-                            {c.revisionRespuesta === 'reprogramar' ? 'Quiere reprogramar' : 'Esperando al paciente'}
+                            {c.avisoEquipoMotivo ? 'Necesita al equipo' : c.revisionRespuesta === 'reprogramar' ? 'Quiere reprogramar' : 'Esperando al paciente'}
                           </p>
                         )}
                       </td>
@@ -445,6 +459,12 @@ export default function SuperAdminConsultas() {
                       {selected.revisionDesde ? ` · desde ${formatDate(selected.revisionDesde)}` : ''}
                     </p>
                     <p className="text-sm text-text-primary">{selected.revisionMotivo}</p>
+                    {selected.avisoEquipoMotivo && (
+                      <p className="text-sm text-amber-800 mt-1">
+                        Necesita al equipo: {selected.avisoEquipoMotivo}
+                        {selected.avisoEquipoEnviadoAt ? ` (avisado ${formatDate(selected.avisoEquipoEnviadoAt)})` : ''}
+                      </p>
+                    )}
                     <p className="text-sm text-text-secondary mt-1">
                       Paciente: {selected.revisionRespuesta === 'reprogramar' ? 'quiere reprogramar'
                         : selected.revisionRespuesta === 'estuvo_bien' ? 'dijo que estuvo bien'
