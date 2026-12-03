@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
 
   const { data: c, error } = await sb
     .from('consultations')
-    .select('id, status, professional_id, daily_room_name, closing_code_verified_at, segundos_juntos_fuente, modality, emergency_id')
+    .select('id, status, professional_id, patient_id, daily_room_name, closing_code_verified_at, segundos_juntos_fuente, modality, emergency_id, revision_respuesta, revision_resuelta_at')
     .eq('id', consultationId)
     .maybeSingle()
   if (error) return json({ error: error.message }, 500)
@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
   })
   if (!res.ok) return json({ error: `Daily respondió ${res.status}` }, 502)
   const { data: sesiones = [] } = await res.json() as {
-    data?: Array<{ participants?: Array<{ user_id: string | null; participant_id: string; join_time: number; duration: number | null }> }>
+    data?: Array<{ ongoing?: boolean; participants?: Array<{ user_id: string | null; participant_id: string; join_time: number; duration: number | null }> }>
   }
 
   // participant_id → owner, de lo que vio la web del profesional.
@@ -107,19 +107,24 @@ Deno.serve(async (req) => {
       const fin = p.join_time + (p.duration ?? Math.max(0, ahora - p.join_time))
       const tramo: Intervalo = [p.join_time, fin]
       let esPro: boolean | null = null
-      if (p.user_id) esPro = p.user_id === c.professional_id
+      // Sin user_id en el token, Daily pone el session_id: ahí no dice quién es.
+      const conIdPropio = !!p.user_id && p.user_id !== p.participant_id
+      if (conIdPropio) esPro = p.user_id === c.professional_id
       else if (ownerPorParticipante.has(p.participant_id)) esPro = ownerPorParticipante.get(p.participant_id)!
       if (esPro === null) { sinUbicar++; continue }
       ;(esPro ? pro : pac).push(tramo)
     }
   }
 
-  // Sin las dos puntas ubicadas no se guarda nada: Daily puede tardar en
-  // publicar la sesión recién cortada, y un 0 'daily' le ganaría a la bitácora
-  // sin que nadie lo corrija. Si el paciente de verdad no entró, la bitácora
-  // también da 0 y la consulta queda a revisar igual.
-  if (!pro.length || !pac.length) {
-    return json({ skipped: true, reason: 'Daily no tiene a las dos partes', pro: pro.length, pac: pac.length, sinUbicar })
+  // Sólo se confía en Daily con la sala terminada: una sesión en curso o
+  // todavía sin publicar daría un número parcial que le ganaría a la bitácora.
+  if (!sesiones.length || sesiones.some((x) => x.ongoing)) {
+    return json({ skipped: true, reason: 'Daily todavía no cerró la sesión' })
+  }
+  // El profesional estuvo y el paciente nunca apareció (caso e107e4a3): eso es
+  // un 0 de Daily, y le gana a cualquier evento de la bitácora.
+  if (!pro.length || (!pac.length && sinUbicar > 0)) {
+    return json({ skipped: true, reason: 'Daily no ubica a las partes', pro: pro.length, pac: pac.length, sinUbicar })
   }
 
   const segundos = segundosSuperpuestos(pro, pac)
@@ -130,12 +135,21 @@ Deno.serve(async (req) => {
     .eq('id', consultationId)
   if (upErr) return json({ error: upErr.message }, 500)
 
-  // Corrección tardía (ver arriba).
+  // Corrección tardía (ver arriba), en los dos sentidos, mientras nadie haya
+  // decidido nada todavía (ni el paciente ni un admin).
   let corregida = false
-  if (c.status === 'completed' && c.segundos_juntos_fuente === 'eventos' && !c.closing_code_verified_at
+  const sinDecidir = !c.revision_respuesta && !c.revision_resuelta_at
+  const { data: ps } = await sb.from('platform_settings').select('revision_umbral_segundos').eq('id', 1).maybeSingle()
+  const umbral = ps?.revision_umbral_segundos ?? 60
+  if (c.status === 'under_review' && sinDecidir && segundos >= umbral) {
+    // Se marcó con una medición parcial y Daily dice que la consulta pasó.
+    const { error: okErr } = await sb.from('consultations')
+      .update({ status: 'completed', completed_at: new Date().toISOString(), revision_resuelta_at: new Date().toISOString() })
+      .eq('id', consultationId).eq('status', 'under_review')
+    corregida = !okErr
+  }
+  if (c.status === 'completed' && sinDecidir && c.segundos_juntos_fuente === 'eventos' && !c.closing_code_verified_at
       && c.modality !== 'presencial' && !c.emergency_id) {
-    const { data: ps } = await sb.from('platform_settings').select('revision_umbral_segundos').eq('id', 1).maybeSingle()
-    const umbral = ps?.revision_umbral_segundos ?? 60
     if (segundos < umbral) {
       const { error: revErr } = await sb
         .from('consultations')

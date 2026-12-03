@@ -70,11 +70,13 @@ export default function ConsultationRevision() {
     }
   }
 
-  // El botón del mail ya es la respuesta: se aplica una vez, con la sesión iniciada.
+  // Desde el mail, "Sí, reprogramar" se aplica solo (sólo abre el selector de
+  // horario, no decide nada). "No, estuvo bien" completa la consulta y no se
+  // deshace: ése pide el toque en la pantalla.
   useEffect(() => {
     const r = params.get('respuesta')
     if (autoRef.current || !c || c.status !== 'under_review' || c.revisionRespuesta) return
-    if (r === 'reprogramar' || r === 'estuvo_bien') { autoRef.current = true; responder(r) }
+    if (r === 'reprogramar') { autoRef.current = true; responder(r) }
   }, [c])
 
   useEffect(() => {

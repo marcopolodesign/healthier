@@ -106,10 +106,9 @@ const sinDispositivos = await chromium.launch()
 const permisoNegado = await chromium.launch()
 
 try {
-  const { data: perfiles } = await admin.from('profiles').select('id, email')
-    .in('email', ['paciente@healthier.app', 'profesional@healthier.app'])
-  const pac = perfiles.find(p => p.email === 'paciente@healthier.app').id
-  const pro = perfiles.find(p => p.email === 'profesional@healthier.app').id
+  // Por la sesión y no por email: en staging hay un familiar con el mismo mail.
+  const pac = (await sesion('paciente@healthier.app')).user.id
+  const pro = (await sesion('profesional@healthier.app')).user.id
 
   console.log('\n── 1 · Profesional con cámara y micrófono (compu)')
   const c1 = await crearConsulta(pac, pro)
@@ -213,10 +212,19 @@ try {
   {
     const { ctx } = await contexto(conDispositivos, 'superadmin@healthier.app', { viewport: { width: 1440, height: 900 } })
     const p = await ctx.newPage()
+    p.on('response', r => { if (r.url().includes('/rest/v1/consultations') && r.status() >= 400) r.text().then(t => console.log('  ·  error de la lista:', r.status(), t.slice(0, 200))) })
     await p.goto(`${BASE}/super-admin/consultas`)
     await p.locator('select').first().waitFor({ timeout: 20000 })
+    await p.waitForTimeout(3000)
+    console.log('  ·  antes:', (await p.getByText(/registros?$/).first().textContent())?.trim(), await p.locator('input[type=checkbox]').first().isChecked())
     await p.getByText('Incluir cuentas de prueba').click()
+    // Espera a que termine la carga con las cuentas de prueba (puede tardar).
+    await p.waitForTimeout(6000)
+    console.log('  ·  lista:', (await p.getByText(/registros?$/).first().textContent())?.trim())
     await p.locator('select').first().selectOption('under_review')
+    await p.waitForTimeout(1000)
+    console.log('  ·  a revisar:', (await p.getByText(/registros?$/).first().textContent())?.trim())
+    await p.waitForTimeout(1500)
     const fila = p.getByText('Esperando al paciente').first()
     await fila.waitFor({ timeout: 20000 })
     await p.screenshot({ path: `${OUT}/5a-super-admin-lista.png` })

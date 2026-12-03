@@ -120,6 +120,9 @@ export default function PruebaDeDispositivos({ consultationId, rol, actorId, nom
         if (!Ctx) return
         const ctx = new Ctx()
         audioCtxRef.current = ctx
+        // Sin un gesto previo (se abrió desde un aviso) el contexto arranca
+        // suspendido y la barra mediría silencio: se reanuda acá y al primer toque.
+        ctx.resume?.().catch(() => {})
         const analizador = ctx.createAnalyser()
         analizador.fftSize = 512
         ctx.createMediaStreamSource(audio).connect(analizador)
@@ -136,7 +139,8 @@ export default function PruebaDeDispositivos({ consultationId, rol, actorId, nom
             ultimo = t
             setNivel(Math.min(BARRAS.length, Math.round(rms * 60)))
             // Seis segundos sin un solo pico: el micrófono está pero no capta.
-            if (t - inicio > 6000) setSinSonido(maxNivelRef.current < 0.02)
+            // Sólo se juzga con el contexto andando.
+            if (t - inicio > 6000 && ctx.state === 'running') setSinSonido(maxNivelRef.current < 0.02)
           }
           rafRef.current = requestAnimationFrame(medir)
         }
@@ -205,7 +209,7 @@ export default function PruebaDeDispositivos({ consultationId, rol, actorId, nom
   )
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-bg-primary">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-bg-primary" onPointerDown={() => audioCtxRef.current?.resume?.().catch(() => {})}>
       <div className="min-h-full mx-auto max-w-5xl flex flex-col sm:flex-row sm:items-center gap-6 sm:gap-12 px-4 py-4 sm:px-8 sm:py-8">
         {/* Espejo — o el QR, si no hay cámara en la compu */}
         <div className="relative sm:flex-[1.3] aspect-[4/5] sm:aspect-auto sm:h-[min(78vh,620px)] max-h-[52vh] sm:max-h-none rounded-[28px] overflow-hidden bg-[#EFECE6] flex items-center justify-center">

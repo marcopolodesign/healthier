@@ -518,8 +518,8 @@ export function turnoReprogramado(c: ConsultaBase & { paraQuien: 'paciente' | 'p
 // Sale cuando una videoconsulta se cerró con menos de 1 minuto juntos y la base
 // la pasó a `under_review`. Le pregunta si tuvo un problema, con dos botones
 // que llevan a la misma pantalla de la web (la respuesta se guarda del lado del
-// servidor recién ahí, con la sesión iniciada: un link de mail no decide nada
-// solo). No promete devolución ni nada con la plata.
+// servidor recién ahí, con la sesión iniciada; "No, estuvo bien" además pide
+// el toque en la pantalla). No promete devolución ni nada con la plata.
 export function consultaARevisar(c: ConsultaBase): Sent {
   const accent = ACCENT_POR_VERTICAL[c.vertical ?? ''] ?? 'sage'
   const base = `${APP_URL}/paciente/consulta/revision/${c.id}`
