@@ -1467,6 +1467,9 @@ export default function ProfessionalVideoCall({ profile }) {
     // Nadie del otro lado a quien esperar, y suscribirse igual dejaría un canal
     // de Realtime abierto contra una consulta que no existe.
     if (simulando) return
+    // Mientras prueba cámara y micrófono no está "en la sala": si se anunciara,
+    // el paciente entraría a Daily y lo esperaría solo.
+    if (!pruebaHecha) return
     let destroyed = false
 
     const ch = supabase.channel(`consultation-waiting-${id}`)
@@ -1540,7 +1543,7 @@ export default function ProfessionalVideoCall({ profile }) {
       supabase.removeChannel(ch)
       channelRef.current = null
     }
-  }, [id, simulando])
+  }, [id, simulando, pruebaHecha])
 
   // ── Step 3: Join Daily.co when both are ready ───────────────────────────────
   useEffect(() => {

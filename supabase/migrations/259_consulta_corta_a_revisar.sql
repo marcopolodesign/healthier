@@ -78,6 +78,7 @@ as $$
     -- 259: el cierre de una videoconsulta de menos de 1 minuto juntos se desvía
     ('in_progress', 'under_review'),
     ('closing',     'under_review'),
+    ('confirmed',   'under_review'),  -- video completada sin pasar por la llamada
     -- 259: la salida de la revisión (sólo por `responder_revision_consulta` /
     -- `reprogramar_consulta_en_revision`, o admin; lo exige el trigger de abajo)
     ('under_review', 'completed'),
@@ -127,7 +128,7 @@ security definer
 set search_path to 'public'
 as $$
   with c as (
-    select id, closing_started_at from public.consultations where id = p_consultation_id
+    select id, closing_started_at, revision_resuelta_at from public.consultations where id = p_consultation_id
   ),
   ev as (
     select e.created_at as t,
@@ -139,6 +140,8 @@ as $$
      where e.consultation_id = p_consultation_id
        and e.event in ('call_page_opened', 'call_joined', 'call_left',
                        'call_participant_joined', 'call_participant_left')
+       -- Tras reprogramar, sólo cuenta la llamada nueva.
+       and e.created_at > coalesce((select revision_resuelta_at from c), '-infinity'::timestamptz)
   ),
   -- Fin de un intervalo propio: el siguiente evento de ese lado que lo corta
   -- (salió, recargó la página o volvió a entrar), si no el arranque del
@@ -225,9 +228,12 @@ begin
   end if;
 
   -- Salir de la revisión: sólo por las RPC de abajo, el servidor o un admin.
+  -- Se ignora en vez de cortar: `finalize_consultation` del paciente (cierre en
+  -- dos manos) intenta completarla al volver de la llamada, y un error ahí le
+  -- deshacía también el `patient_ended_at`.
   if old.status = 'under_review' and v_uid is not null and not v_admin and not v_rpc then
-    raise exception 'Esta consulta está en revisión.'
-      using errcode = 'check_violation', hint = 'consulta_en_revision';
+    new.status := old.status;
+    return new;
   end if;
 
   -- Nadie la manda a revisión a mano salvo admin (el desvío lo hace este trigger).
@@ -238,7 +244,9 @@ begin
 
   -- El desvío. Admin/super admin cierran a mano sin desvío: es su escape.
   if new.status = 'completed'
-     and old.status in ('in_progress', 'closing')
+     -- `confirmed` también: una videoconsulta que se completa sin haber pasado
+     -- por la llamada es justamente la que no se prestó.
+     and old.status in ('in_progress', 'closing', 'confirmed')
      and not v_admin
      and coalesce(new.modality, 'video') <> 'presencial'
      and new.emergency_id is null
@@ -315,7 +323,7 @@ begin
           or new.revision_respondida_at is distinct from old.revision_respondida_at
           or new.revision_resuelta_at is distinct from old.revision_resuelta_at)
          and not (new.status is distinct from old.status
-                  and old.status in ('in_progress', 'closing')
+                  and old.status in ('in_progress', 'closing', 'confirmed')
                   and new.status in ('completed', 'under_review'))) then
     raise exception 'Esos datos de la consulta no se pueden cambiar.'
       using errcode = 'check_violation', hint = 'revision_protegida';
@@ -351,7 +359,9 @@ create trigger consultations_medir_llamada
   for each row
   -- `completed` también: un cierre directo desde in_progress (el profesional o
   -- el cron) se decide con la bitácora, y Daily corrige después si hace falta.
-  when (new.status in ('closing', 'under_review', 'completed') and old.status is distinct from new.status
+  when (old.status is distinct from new.status
+        and (new.status in ('closing', 'under_review')
+             or (new.status = 'completed' and old.status in ('in_progress', 'closing', 'confirmed')))
         and new.daily_room_name is not null
         and coalesce(new.modality, 'video') <> 'presencial')
   execute function public.pedir_medicion_de_llamada();
@@ -379,6 +389,36 @@ create trigger consultations_mail_a_revisar
   for each row
   when (new.status = 'under_review' and old.status is distinct from 'under_review')
   execute function public.avisar_consulta_a_revisar();
+
+-- ── 6bis · La bitácora la sella el servidor ─────────────────────────────────
+-- Un cliente no elige su rol ni la hora: el rol sale de quién es en la consulta
+-- y la hora es la del servidor. Sin esto, el profesional podía insertar un
+-- `call_joined` "del paciente" con fecha vieja y esquivar la revisión.
+-- SECURITY INVOKER: `current_user` es 'authenticated' sólo en el insert directo
+-- por la API; los triggers y RPC del servidor pasan sin tocar.
+create or replace function public.sellar_evento_de_consulta()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+declare
+  v_pro uuid;
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+  new.created_at := now();
+  new.actor_id := auth.uid();
+  select professional_id into v_pro from public.consultations where id = new.consultation_id;
+  new.actor_role := case when v_pro is not null and v_pro = auth.uid() then 'professional' else 'patient' end;
+  return new;
+end;
+$$;
+
+drop trigger if exists consultation_events_sellar on public.consultation_events;
+create trigger consultation_events_sellar
+  before insert on public.consultation_events
+  for each row execute function public.sellar_evento_de_consulta();
 
 -- ── 7 · La respuesta del paciente ───────────────────────────────────────────
 create or replace function public.responder_revision_consulta(

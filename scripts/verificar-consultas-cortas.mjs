@@ -195,6 +195,30 @@ try {
   tr.status === 'under_review' && tr.segundos_juntos !== 999
     ? ok('el profesional no esquiva la revisión mandando segundos_juntos inventados')
     : mal(`con segundos_juntos inventados quedó ${tr.status} / ${tr.segundos_juntos}`)
+  // La bitácora la sella el servidor: un "call_joined del paciente" escrito por
+  // el profesional queda como del profesional y con la hora de ahora.
+  const forjada = await consultaCerrando(ctx, [[0, 'professional', 'call_joined']], { cierreHaceMin: 1 })
+  await pro.c.from('consultation_events').insert({
+    consultation_id: forjada, actor_role: 'patient', event: 'call_joined', created_at: hace(600),
+  })
+  const { data: sellado } = await admin.from('consultation_events').select('actor_role, created_at')
+    .eq('consultation_id', forjada).eq('event', 'call_joined').order('created_at', { ascending: false }).limit(1).single()
+  sellado?.actor_role === 'professional' && Date.now() - new Date(sellado.created_at).getTime() < 60_000
+    ? ok('un evento "del paciente" insertado por el profesional queda sellado como suyo y con la hora real')
+    : mal(`evento forjado quedó ${JSON.stringify(sellado)}`)
+  const { data: fz } = await pro.c.rpc('completar_cierre_de_consulta', { p_consultation_id: forjada, p_closing_notes: null, p_motivo_sin_codigo: 'x' })
+  fz?.status === 'under_review' ? ok('…y la consulta queda a revisar igual') : mal(`con evento forjado quedó ${fz?.status}`)
+
+  // Completar una video que nunca pasó por la llamada (confirmed → completed).
+  const { data: sinLlamada } = await admin.from('consultations').insert({
+    patient_id: ctx.paciente.id, professional_id: ctx.pro.id, status: 'confirmed', modality: 'video',
+    scheduled_at: hace(1800), payment_status: 'exempt', mail_reserva_enviado_at: new Date().toISOString(),
+  }).select('id').single()
+  creadas.push(sinLlamada.id)
+  await pro.c.from('consultations').update({ status: 'completed' }).eq('id', sinLlamada.id)
+  const sl = await leer(sinLlamada.id)
+  sl.status === 'under_review' ? ok('confirmed → completed sin llamada queda a revisar') : mal(`confirmed → completed quedó ${sl.status}`)
+
   const codigoTrucho = await consultaCerrando(ctx, [[0, 'professional', 'call_joined']], { cierreHaceMin: 1 })
   const { error: eCod } = await pro.c.from('consultations')
     .update({ closing_code_verified_at: new Date().toISOString() }).eq('id', codigoTrucho)
