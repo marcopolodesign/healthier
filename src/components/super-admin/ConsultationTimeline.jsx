@@ -27,6 +27,10 @@ const EVENT_LABELS = {
   marked_no_show:                 'Marcada como ausente',
   consultation_closed:            'Consulta cerrada',
   status_changed:                 'Cambio de estado',
+  call_participant_left:          'Se fue el otro participante',
+  device_check:                   'Prueba de cámara y micrófono',
+  revision_respondida:            'El paciente respondió si tuvo un problema',
+  revision_reprogramada:          'El paciente reprogramó la consulta',
 }
 
 const ROLE_LABELS = { patient: 'Paciente', professional: 'Profesional', system: 'Sistema', other: 'Otro' }
@@ -45,6 +49,12 @@ function detalleLegible(e) {
       .filter(Boolean).join(' ')
   }
   if (e.event === 'call_participant_joined') return d.user_name ?? d.participant_id ?? null
+  if (e.event === 'device_check') {
+    const t = { ok: 'ok', no_encontrada: 'no encontrada', bloqueada: 'bloqueada', en_uso: 'en uso', error: 'no disponible', probando: 'sin terminar' }
+    return [`cámara ${t[d.camara] ?? d.camara}`, `micrófono ${t[d.microfono] ?? d.microfono}`,
+      d.sonido === 'sin_sonido' && 'no captó sonido', d.navegador, d.dispositivo].filter(Boolean).join(' · ')
+  }
+  if (e.event === 'revision_respondida') return d.respuesta === 'reprogramar' ? 'Sí, reprogramar' : 'No, estuvo bien'
   return JSON.stringify(d)
 }
 

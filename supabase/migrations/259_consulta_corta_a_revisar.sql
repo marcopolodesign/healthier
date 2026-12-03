@@ -1,0 +1,519 @@
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 259 · Videoconsulta de menos de 1 minuto juntos → "a revisar", no `completed`
+--       (Mateo, 2026-12-03)
+--
+-- Casos reales en producción:
+--   · 51c075cb (03/12): la profesional entró sin cámara; la paciente estuvo
+--     ~1 minuto, no la vio ni la escuchó y se fue. La profesional apretó
+--     terminar → `closing` → el cron la cerró `completed`. Cobrada sin atención.
+--   · e107e4a3 (01/12): el paciente NUNCA entró a la llamada (Daily sólo tiene
+--     a la profesional, en 3 sesiones). Mismo final: `closing` → `completed`.
+--
+-- Regla (spec de Mateo, ajustada el mismo día):
+--   · Si profesional y paciente estuvieron juntos en la llamada MENOS DE 1
+--     MINUTO (incluye 0: el paciente nunca entró), la consulta no pasa a
+--     `completed`: pasa a `under_review` ("a revisar"), visible en
+--     /super-admin/consultas con el motivo.
+--   · Si el código de cierre fue verificado, hubo atención real: no se marca.
+--   · Presencial y emergencias quedan afuera (no hay llamada que medir).
+--   · Al paciente se le pregunta "¿Tuviste un problema? ¿Necesitás
+--     reprogramar?" (en la web, en la app y por mail). "No, estuvo bien" →
+--     `completed`. "Sí, reprogramar" → elige otro horario con el mismo
+--     profesional y el turno vuelve a `confirmed` con el MISMO pago (es la
+--     misma fila: no se cobra de nuevo ni se mueve plata).
+--   · Nada automático con la plata: `under_review` no devuelve, no captura y
+--     no cuenta en las ganancias del profesional (filtran `completed`).
+--
+-- Dónde se decide: en la base. Un trigger BEFORE UPDATE OF status intercepta
+-- TODA llegada a `completed` desde `in_progress`/`closing` —el cron
+-- `cerrar_consultas_colgadas`, `completar_cierre_de_consulta` del profesional,
+-- o un UPDATE por la API— y la desvía a `under_review`. El front no decide
+-- nada. Sólo admin/super admin cierran a mano sin desvío (es su escape).
+--
+-- Cómo se mide "juntos" (`segundos_juntos`):
+--   1. Daily `/meetings?room=` (servidor, no lo puede tocar ningún cliente):
+--      la Edge Function `medir-tiempo-juntos` lo pide apenas la consulta pasa a
+--      `closing` y lo guarda con fuente 'daily'. El cron cierra `closing` 10
+--      minutos después, así que en el camino normal la medición ya está.
+--   2. Si todavía no hay medición de Daily, se calcula con la bitácora
+--      (`consultation_events`): intervalos de cada lado (call_joined →
+--      siguiente evento de ese lado) más lo que ve la web del profesional del
+--      otro participante (call_participant_joined/left con owner=false), que
+--      cubre al paciente de la app aunque la app no registre sus eventos.
+--   Si después llega la medición de Daily y contradice a la de la bitácora, la
+--   Edge Function corrige (ver el comentario allí).
+--
+-- El umbral vive en platform_settings.revision_umbral_segundos (60) para poder
+-- moverlo sin migración.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+-- ── 1 · Estado nuevo y transiciones ─────────────────────────────────────────
+alter table public.consultations drop constraint if exists consultations_status_check;
+alter table public.consultations add constraint consultations_status_check
+  check (status in (
+    'pending', 'confirmed', 'in_progress', 'closing', 'pending_pro_close',
+    'completed', 'cancelled', 'no_show', 'expired', 'under_review'
+  ));
+
+create or replace function public.transicion_consulta_valida(p_desde text, p_hasta text)
+returns boolean
+language sql
+immutable
+as $$
+  select (p_desde, p_hasta) in (
+    ('pending',     'confirmed'),
+    ('pending',     'cancelled'),
+    ('pending',     'expired'),
+    ('pending',     'in_progress'),
+    ('confirmed',   'in_progress'),
+    ('confirmed',   'cancelled'),
+    ('confirmed',   'expired'),
+    ('confirmed',   'no_show'),
+    ('confirmed',   'completed'),
+    ('in_progress', 'completed'),
+    ('in_progress', 'cancelled'),
+    ('in_progress', 'no_show'),
+    ('in_progress', 'closing'),
+    ('closing',     'completed'),
+    -- 259: el cierre de una videoconsulta de menos de 1 minuto juntos se desvía
+    ('in_progress', 'under_review'),
+    ('closing',     'under_review'),
+    -- 259: la salida de la revisión (sólo por `responder_revision_consulta` /
+    -- `reprogramar_consulta_en_revision`, o admin; lo exige el trigger de abajo)
+    ('under_review', 'completed'),
+    ('under_review', 'confirmed'),
+    ('under_review', 'cancelled'),
+    ('pending_pro_close', 'completed'),
+    ('pending_pro_close', 'cancelled')
+  );
+$$;
+
+-- ── 2 · Columnas ────────────────────────────────────────────────────────────
+alter table public.consultations
+  add column if not exists segundos_juntos            int,
+  add column if not exists segundos_juntos_fuente     text,
+  add column if not exists segundos_juntos_medido_at  timestamptz,
+  add column if not exists revision_motivo            text,
+  add column if not exists revision_desde             timestamptz,
+  add column if not exists revision_respuesta         text,
+  add column if not exists revision_respondida_at     timestamptz,
+  add column if not exists revision_resuelta_at       timestamptz;
+
+alter table public.consultations drop constraint if exists consultations_revision_respuesta_check;
+alter table public.consultations add constraint consultations_revision_respuesta_check
+  check (revision_respuesta is null or revision_respuesta in ('reprogramar', 'estuvo_bien'));
+alter table public.consultations drop constraint if exists consultations_segundos_juntos_fuente_check;
+alter table public.consultations add constraint consultations_segundos_juntos_fuente_check
+  check (segundos_juntos_fuente is null or segundos_juntos_fuente in ('daily', 'eventos'));
+
+comment on column public.consultations.segundos_juntos is
+  'Migración 259. Segundos que profesional y paciente estuvieron a la vez en la videollamada. Fuente en segundos_juntos_fuente (daily = API de Daily, eventos = bitácora).';
+comment on column public.consultations.revision_motivo is
+  'Migración 259. Por qué la consulta quedó a revisar (under_review) en vez de completed. Visible en /super-admin/consultas.';
+comment on column public.consultations.revision_respuesta is
+  'Migración 259. Respuesta del paciente a "¿Tuviste un problema? ¿Necesitás reprogramar?": reprogramar | estuvo_bien.';
+
+alter table public.platform_settings
+  add column if not exists revision_umbral_segundos int not null default 60;
+comment on column public.platform_settings.revision_umbral_segundos is
+  'Migración 259. Una videoconsulta con menos de estos segundos juntos queda a revisar en vez de completed.';
+
+-- ── 3 · Medición por la bitácora ────────────────────────────────────────────
+create or replace function public.segundos_juntos_por_eventos(p_consultation_id uuid)
+returns int
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  with c as (
+    select id, closing_started_at from public.consultations where id = p_consultation_id
+  ),
+  ev as (
+    select e.created_at as t,
+           case when e.actor_role in ('patient', 'titular') then 'patient'
+                when e.actor_role = 'professional' then 'professional' end as lado,
+           e.event,
+           e.detail
+      from public.consultation_events e
+     where e.consultation_id = p_consultation_id
+       and e.event in ('call_page_opened', 'call_joined', 'call_left',
+                       'call_participant_joined', 'call_participant_left')
+  ),
+  -- Fin de un intervalo propio: el siguiente evento de ese lado que lo corta
+  -- (salió, recargó la página o volvió a entrar), si no el arranque del
+  -- cierre, si no ahora.
+  propio as (
+    select a.lado,
+           tstzrange(a.t, greatest(a.t, coalesce(
+             (select min(b.t) from ev b
+               where b.lado = a.lado and b.t > a.t
+                 and b.event in ('call_left', 'call_page_opened', 'call_joined')),
+             (select closing_started_at from c),
+             now())), '[]') as r
+      from ev a
+     where a.event = 'call_joined' and a.lado is not null
+  ),
+  -- Lo que ve la web del profesional del OTRO participante (owner=false = el
+  -- paciente). Cubre al paciente de la app, que no escribe la bitácora.
+  visto as (
+    select 'patient'::text as lado,
+           tstzrange(a.t, greatest(a.t, coalesce(
+             (select min(b.t) from ev b
+               where b.t > a.t
+                 and ((b.event = 'call_participant_left' and coalesce((b.detail->>'owner')::boolean, false) = false)
+                      or (b.lado = 'professional' and b.event in ('call_left', 'call_page_opened')))),
+             (select closing_started_at from c),
+             now())), '[]') as r
+      from ev a
+     where a.event = 'call_participant_joined'
+       and a.lado = 'professional'
+       and coalesce((a.detail->>'owner')::boolean, true) = false
+  ),
+  todo as (select * from propio union all select * from visto),
+  lados as (
+    select range_agg(r) filter (where lado = 'patient')      as pac,
+           range_agg(r) filter (where lado = 'professional') as pro
+      from todo
+  )
+  select coalesce((
+    select sum(extract(epoch from (upper(x) - lower(x))))::int
+      from lados, unnest(coalesce(lados.pac * lados.pro, '{}'::tstzmultirange)) as x
+  ), 0);
+$$;
+
+revoke all on function public.segundos_juntos_por_eventos(uuid) from public, anon, authenticated;
+
+-- ── 4 · El desvío: completed → under_review ─────────────────────────────────
+create or replace function public.revisar_cierre_corto()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_admin   boolean := false;
+  v_rpc     boolean := coalesce(current_setting('healthier.revision_rpc', true), '') = '1';
+  v_umbral  int;
+  v_seg     int;
+  v_fuente  text;
+begin
+  if new.status is not distinct from old.status then
+    return new;
+  end if;
+  if v_uid is not null then
+    v_admin := coalesce(public.get_my_role(), '') in ('admin', 'super_admin');
+  end if;
+
+  -- Salir de la revisión: sólo por las RPC de abajo, el servidor o un admin.
+  if old.status = 'under_review' and v_uid is not null and not v_admin and not v_rpc then
+    raise exception 'Esta consulta está en revisión.'
+      using errcode = 'check_violation', hint = 'consulta_en_revision';
+  end if;
+
+  -- Nadie la manda a revisión a mano salvo admin (el desvío lo hace este trigger).
+  if new.status = 'under_review' and v_uid is not null and not v_admin then
+    raise exception 'Transición de estado inválida: % → under_review', old.status
+      using errcode = 'check_violation';
+  end if;
+
+  -- El desvío. Admin/super admin cierran a mano sin desvío: es su escape.
+  if new.status = 'completed'
+     and old.status in ('in_progress', 'closing')
+     and not v_admin
+     and coalesce(new.modality, 'video') <> 'presencial'
+     and new.emergency_id is null
+     and new.closing_code_verified_at is null then
+
+    select coalesce(revision_umbral_segundos, 60) into v_umbral from public.platform_settings where id = 1;
+    v_umbral := coalesce(v_umbral, 60);
+
+    if new.segundos_juntos_fuente = 'daily' and new.segundos_juntos is not null then
+      v_seg := new.segundos_juntos;
+      v_fuente := 'daily';
+    else
+      v_seg := public.segundos_juntos_por_eventos(new.id);
+      v_fuente := 'eventos';
+      new.segundos_juntos := v_seg;
+      new.segundos_juntos_fuente := v_fuente;
+      new.segundos_juntos_medido_at := now();
+    end if;
+
+    if v_seg < v_umbral then
+      new.status := 'under_review';
+      new.completed_at := null;
+      new.revision_desde := now();
+      new.revision_respuesta := null;
+      new.revision_respondida_at := null;
+      new.revision_resuelta_at := null;
+      new.revision_motivo := case
+        when v_seg = 0 then 'El paciente no estuvo en la llamada junto al profesional'
+        else format('Estuvieron juntos %s segundos en la llamada', v_seg)
+      end;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function public.revisar_cierre_corto() is
+  'Migración 259. Desvía a under_review el cierre (→ completed) de una videoconsulta con menos de platform_settings.revision_umbral_segundos juntos y sin código verificado; protege la salida de under_review.';
+
+-- Nombre con "a_" adelante: los BEFORE triggers corren en orden alfabético y
+-- éste tiene que correr ANTES que `consultations_validar_transicion`, para que
+-- la validación vea el estado final (closing → under_review).
+drop trigger if exists consultations_a_revision_corta on public.consultations;
+create trigger consultations_a_revision_corta
+  before update of status on public.consultations
+  for each row execute function public.revisar_cierre_corto();
+
+-- Las columnas de revisión y de medición no las escribe un cliente.
+create or replace function public.proteger_columnas_de_revision()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  if auth.uid() is null
+     or coalesce(current_setting('healthier.revision_rpc', true), '') = '1'
+     or coalesce(public.get_my_role(), '') in ('admin', 'super_admin') then
+    return new;
+  end if;
+  -- El desvío de arriba las escribe dentro del mismo UPDATE del cliente que
+  -- cierra; en ese caso el estado nuevo es under_review o lo midió el trigger.
+  if new.status = 'under_review' and old.status is distinct from 'under_review' then
+    return new;
+  end if;
+  if new.status = 'completed' and old.status in ('in_progress', 'closing') then
+    return new;
+  end if;
+  if new.segundos_juntos is distinct from old.segundos_juntos
+     or new.segundos_juntos_fuente is distinct from old.segundos_juntos_fuente
+     or new.revision_motivo is distinct from old.revision_motivo
+     or new.revision_desde is distinct from old.revision_desde
+     or new.revision_respuesta is distinct from old.revision_respuesta
+     or new.revision_respondida_at is distinct from old.revision_respondida_at
+     or new.revision_resuelta_at is distinct from old.revision_resuelta_at then
+    raise exception 'Esos datos de la consulta no se pueden cambiar.'
+      using errcode = 'check_violation', hint = 'revision_protegida';
+  end if;
+  return new;
+end;
+$$;
+
+-- "zz_": corre después del desvío (alfabético), así ve lo que escribió.
+drop trigger if exists consultations_zz_proteger_revision on public.consultations;
+create trigger consultations_zz_proteger_revision
+  before update on public.consultations
+  for each row execute function public.proteger_columnas_de_revision();
+
+-- ── 5 · Medir con Daily apenas se corta la llamada ──────────────────────────
+create or replace function public.pedir_medicion_de_llamada()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  perform public.llamar_edge_function('medir-tiempo-juntos',
+    jsonb_build_object('consultationId', new.id));
+  return new;
+end;
+$$;
+revoke all on function public.pedir_medicion_de_llamada() from public, anon, authenticated;
+
+drop trigger if exists consultations_medir_llamada on public.consultations;
+create trigger consultations_medir_llamada
+  after update of status on public.consultations
+  for each row
+  when (new.status in ('closing', 'under_review') and old.status is distinct from new.status
+        and new.daily_room_name is not null)
+  execute function public.pedir_medicion_de_llamada();
+
+-- ── 6 · Avisar al paciente: mail con la pregunta ────────────────────────────
+create or replace function public.avisar_consulta_a_revisar()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  perform public.enviar_mail(jsonb_build_object(
+    'tipo', 'a-revisar',
+    'consultationId', new.id
+  ));
+  return new;
+end;
+$$;
+revoke all on function public.avisar_consulta_a_revisar() from public, anon, authenticated;
+
+drop trigger if exists consultations_mail_a_revisar on public.consultations;
+create trigger consultations_mail_a_revisar
+  after update of status on public.consultations
+  for each row
+  when (new.status = 'under_review' and old.status is distinct from 'under_review')
+  execute function public.avisar_consulta_a_revisar();
+
+-- ── 7 · La respuesta del paciente ───────────────────────────────────────────
+create or replace function public.responder_revision_consulta(
+  p_consultation_id uuid,
+  p_respuesta       text
+)
+returns public.consultations
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_row public.consultations%rowtype;
+begin
+  if p_respuesta not in ('reprogramar', 'estuvo_bien') then
+    raise exception 'Respuesta inválida' using errcode = 'check_violation';
+  end if;
+  select * into v_row from public.consultations where id = p_consultation_id for update;
+  if not found then
+    raise exception 'Consulta no encontrada';
+  end if;
+  if auth.uid() is null
+     or (v_row.patient_id is distinct from auth.uid()
+         and not public.es_titular_de(auth.uid(), v_row.patient_id)) then
+    raise exception 'No autorizado';
+  end if;
+  if v_row.status <> 'under_review' then
+    raise exception 'Esta consulta ya no está en revisión.'
+      using errcode = 'check_violation', hint = 'revision_cerrada';
+  end if;
+
+  perform set_config('healthier.revision_rpc', '1', true);
+
+  if p_respuesta = 'estuvo_bien' then
+    update public.consultations
+       set status                 = 'completed',
+           completed_at           = coalesce(completed_at, now()),
+           revision_respuesta     = 'estuvo_bien',
+           revision_respondida_at = now(),
+           revision_resuelta_at   = now(),
+           updated_at             = now()
+     where id = p_consultation_id
+    returning * into v_row;
+  else
+    -- Queda a revisar hasta que elija el horario nuevo.
+    update public.consultations
+       set revision_respuesta     = 'reprogramar',
+           revision_respondida_at = now(),
+           updated_at             = now()
+     where id = p_consultation_id
+    returning * into v_row;
+  end if;
+
+  perform set_config('healthier.revision_rpc', '', true);
+
+  insert into public.consultation_events (consultation_id, actor_id, actor_role, event, detail)
+  values (p_consultation_id, auth.uid(), 'patient', 'revision_respondida',
+          jsonb_build_object('respuesta', p_respuesta));
+
+  return v_row;
+end;
+$$;
+
+revoke all on function public.responder_revision_consulta(uuid, text) from public, anon;
+grant execute on function public.responder_revision_consulta(uuid, text) to authenticated;
+
+-- El horario nuevo, con el mismo profesional y el mismo pago. La validación de
+-- la agenda (franja, slot, libre, futuro) la hace el trigger de la 257, que
+-- corre con el uid del paciente: esta función no la reescribe.
+create or replace function public.reprogramar_consulta_en_revision(
+  p_consultation_id uuid,
+  p_scheduled_at    timestamptz
+)
+returns public.consultations
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_row public.consultations%rowtype;
+  v_anterior timestamptz;
+begin
+  select * into v_row from public.consultations where id = p_consultation_id for update;
+  if not found then
+    raise exception 'Consulta no encontrada';
+  end if;
+  if auth.uid() is null
+     or (v_row.patient_id is distinct from auth.uid()
+         and not public.es_titular_de(auth.uid(), v_row.patient_id)) then
+    raise exception 'No autorizado';
+  end if;
+  if v_row.status <> 'under_review' then
+    raise exception 'Esta consulta ya no está en revisión.'
+      using errcode = 'check_violation', hint = 'revision_cerrada';
+  end if;
+  if coalesce(v_row.is_on_demand, false) then
+    -- Una inmediata no tiene agenda: la resuelve soporte.
+    raise exception 'Esta consulta no se puede reprogramar desde acá. Escribinos y lo resolvemos.'
+      using errcode = 'check_violation', hint = 'revision_inmediata';
+  end if;
+
+  v_anterior := v_row.scheduled_at;
+  perform set_config('healthier.revision_rpc', '1', true);
+
+  -- Primero vuelve a ser un turno vivo y se limpia lo de la llamada anterior;
+  -- después se mueve el horario, así la 257 lo valida como cualquier turno.
+  update public.consultations
+     set status                   = 'confirmed',
+         revision_respuesta       = 'reprogramar',
+         revision_respondida_at   = coalesce(revision_respondida_at, now()),
+         revision_resuelta_at     = now(),
+         closing_started_at       = null,
+         patient_waiting_since    = null,
+         patient_admitted_at      = null,
+         started_at               = null,
+         completed_at             = null,
+         duration_minutes         = null,
+         segundos_juntos          = null,
+         segundos_juntos_fuente   = null,
+         segundos_juntos_medido_at = null,
+         daily_room_url           = null,
+         daily_room_name          = null,
+         updated_at               = now()
+   where id = p_consultation_id;
+
+  update public.consultations
+     set scheduled_at = p_scheduled_at,
+         updated_at   = now()
+   where id = p_consultation_id
+  returning * into v_row;
+
+  perform set_config('healthier.revision_rpc', '', true);
+
+  insert into public.consultation_events (consultation_id, actor_id, actor_role, event, detail)
+  values (p_consultation_id, auth.uid(), 'patient', 'revision_reprogramada',
+          jsonb_build_object('anterior', v_anterior, 'nuevo', p_scheduled_at));
+
+  perform public.enviar_mail(jsonb_build_object(
+    'tipo', 'reprogramada', 'consultationId', p_consultation_id, 'anterior', v_anterior));
+
+  return v_row;
+end;
+$$;
+
+revoke all on function public.reprogramar_consulta_en_revision(uuid, timestamptz) from public, anon;
+grant execute on function public.reprogramar_consulta_en_revision(uuid, timestamptz) to authenticated;
+
+-- ── 8 · El cron que cierra lo colgado, agendado en todos los entornos ───────
+-- (staging no lo tenía: la 089 lo agenda sólo si pg_cron ya estaba).
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron')
+     and not exists (select 1 from cron.job where jobname = 'cerrar-consultas-colgadas') then
+    perform cron.schedule(
+      'cerrar-consultas-colgadas',
+      '*/15 * * * *',
+      $cron$select public.cerrar_consultas_colgadas()$cron$
+    );
+  end if;
+end;
+$$;

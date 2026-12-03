@@ -34,6 +34,7 @@ const TIPOS = {
   'recordatorio':      'Recordatorio de turno',
   'cancelada':         'Turno cancelado',
   'reprogramada':      'Turno reprogramado',
+  'a-revisar':         'Consulta a revisar',
   'pedido-confirmado': 'Pedido de farmacia',
   'pedido-estado':     'Estado del pedido',
   'receta':            'Receta emitida',

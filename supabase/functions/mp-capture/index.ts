@@ -957,7 +957,10 @@ async function runSweep(supabase: SupabaseClient) {
     const isStuck =
       consultation.is_on_demand &&
       ahora > holdDeadlineMs(consultation) &&
-      !["in_progress", "closing", "completed"].includes(consultation.status);
+      // `under_review` (migración 259): menos de 1 minuto juntos, la decide el
+      // paciente o un admin. Liberar la reserva sola sería devolver plata en
+      // automático, y la regla es que nada con la plata es automático acá.
+      !["in_progress", "closing", "completed", "under_review"].includes(consultation.status);
 
     // (b) Orphaned authorizations whose consultation already completed —
     //     backstop for a client-side capture call that never fired (D2).

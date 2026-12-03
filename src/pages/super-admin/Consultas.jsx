@@ -20,7 +20,7 @@ import { useIncluirPrueba } from '../../hooks/useIncluirPrueba'
 // lista rompe el UPDATE contra la base.
 // (STATUS_CONFIG de StatusBadge tiene más valores que el constraint — por eso
 // se enumeran acá sólo los válidos y se toman las etiquetas de ahí.)
-const STATUS_OPTIONS = ['pending', 'confirmed', 'in_progress', 'closing', 'pending_pro_close', 'completed', 'cancelled', 'no_show', 'expired']
+const STATUS_OPTIONS = ['pending', 'confirmed', 'in_progress', 'closing', 'under_review', 'pending_pro_close', 'completed', 'cancelled', 'no_show', 'expired']
   .map(value => ({ value, label: STATUS_CONFIG[value]?.label ?? value }))
 
 // Vocabulario exacto de `consultations.payment_status` — constraint vigente
@@ -324,7 +324,14 @@ export default function SuperAdminConsultas() {
                           </span>
                         )}
                       </td>
-                      <td className="table-cell"><StatusBadge status={c.status} /></td>
+                      <td className="table-cell">
+                        <StatusBadge status={c.status} />
+                        {c.status === 'under_review' && (
+                          <p className="text-xs text-amber-700 mt-0.5 max-w-[180px]">
+                            {c.revisionRespuesta === 'reprogramar' ? 'Quiere reprogramar' : 'Esperando al paciente'}
+                          </p>
+                        )}
+                      </td>
                       <td className="table-cell">
                         <PaymentBadge status={c.paymentStatus} />
                         <p className="text-xs text-text-tertiary mt-0.5">{formatARS(c.priceAtBooking)}</p>
@@ -421,6 +428,31 @@ export default function SuperAdminConsultas() {
               <section>
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-text-tertiary mb-2">Notas de cierre</h4>
                 <p className="text-sm text-text-primary whitespace-pre-wrap">{selected.closingNotes}</p>
+              </section>
+            )}
+
+            {/* Consulta corta (migración 259): por qué quedó a revisar y qué contestó el paciente */}
+            {(selected.revisionMotivo || selected.segundosJuntos != null) && (
+              <section>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-text-tertiary mb-2">Tiempo juntos en la llamada</h4>
+                {selected.segundosJuntos != null && (
+                  <Field label="Juntos" value={`${selected.segundosJuntos} s · ${selected.segundosJuntosFuente === 'daily' ? 'según Daily' : 'según la bitácora'}`} />
+                )}
+                {selected.revisionMotivo && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 mt-2">
+                    <p className="text-xs font-semibold text-amber-700 mb-1">
+                      {selected.status === 'under_review' ? 'A revisar' : 'Estuvo a revisar'}
+                      {selected.revisionDesde ? ` · desde ${formatDate(selected.revisionDesde)}` : ''}
+                    </p>
+                    <p className="text-sm text-text-primary">{selected.revisionMotivo}</p>
+                    <p className="text-sm text-text-secondary mt-1">
+                      Paciente: {selected.revisionRespuesta === 'reprogramar' ? 'quiere reprogramar'
+                        : selected.revisionRespuesta === 'estuvo_bien' ? 'dijo que estuvo bien'
+                        : 'todavía no contestó'}
+                      {selected.revisionRespondidaAt ? ` (${formatDate(selected.revisionRespondidaAt)})` : ''}
+                    </p>
+                  </div>
+                )}
               </section>
             )}
 

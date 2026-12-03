@@ -513,6 +513,34 @@ export function turnoReprogramado(c: ConsultaBase & { paraQuien: 'paciente' | 'p
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// 8ter · Consulta a revisar — al paciente (migración 259)
+// ═══════════════════════════════════════════════════════════════════════════
+// Sale cuando una videoconsulta se cerró con menos de 1 minuto juntos y la base
+// la pasó a `under_review`. Le pregunta si tuvo un problema, con dos botones
+// que llevan a la misma pantalla de la web (la respuesta se guarda del lado del
+// servidor recién ahí, con la sesión iniciada: un link de mail no decide nada
+// solo). No promete devolución ni nada con la plata.
+export function consultaARevisar(c: ConsultaBase): Sent {
+  const accent = ACCENT_POR_VERTICAL[c.vertical ?? ''] ?? 'sage'
+  const base = `${APP_URL}/paciente/consulta/revision/${c.id}`
+  const body = [
+    p(`Hola <strong style="color:${C.ink}">${esc(c.patientName)}</strong>, vimos que tu videoconsulta con <strong style="color:${C.ink}">${esc(c.professionalName)}</strong> terminó muy rápido.`),
+    p('¿Tuviste un problema? Si necesitás, la reprogramamos con el mismo profesional, sin volver a pagar.'),
+    button(`${base}?respuesta=reprogramar`, 'Sí, reprogramar', accent),
+    link(`${base}?respuesta=estuvo_bien`, 'No, estuvo bien'),
+  ].join('')
+  return {
+    subject: `¿Tuviste un problema con tu consulta? · ${c.professionalName}`,
+    html: renderEmail({
+      preheader: 'Si necesitás, la reprogramamos sin volver a pagar.',
+      eyebrow: 'Tu consulta', accent,
+      title: '¿Tuviste un problema?',
+      body,
+    }),
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // 9 · Bienvenida — al paciente recién registrado
 // ═══════════════════════════════════════════════════════════════════════════
 /**

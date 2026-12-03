@@ -8,7 +8,8 @@
 // `mobile/src/lib/cierreConsulta.ts`.
 
 // `closing` = el profesional cortó y está cargando el cierre (migración 098).
-const SACAN_DE_LA_LLAMADA = ['closing', 'completed', 'cancelled', 'no_show', 'expired']
+// `under_review` = menos de 1 minuto juntos (migración 259): se le pregunta si tuvo un problema.
+const SACAN_DE_LA_LLAMADA = ['closing', 'completed', 'cancelled', 'no_show', 'expired', 'under_review']
 const CERRADAS = ['completed', 'cancelled', 'no_show', 'expired']
 
 export const terminoLaLlamada = (status) => !!status && SACAN_DE_LA_LLAMADA.includes(status)

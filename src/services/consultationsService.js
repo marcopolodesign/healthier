@@ -219,6 +219,28 @@ export const consultationsService = {
     return result
   },
 
+  /**
+   * Respuesta del paciente a "¿Tuviste un problema? ¿Necesitás reprogramar?"
+   * (migración 259). 'estuvo_bien' completa la consulta; 'reprogramar' la deja
+   * a revisar hasta que elija horario. Lo decide la base, no el front.
+   */
+  async responderRevision(consultationId, respuesta) {
+    const { data, error } = await supabase.rpc('responder_revision_consulta', {
+      p_consultation_id: consultationId, p_respuesta: respuesta,
+    })
+    if (error) throw error
+    return toCamelCase(data)
+  },
+
+  /** Horario nuevo con el mismo profesional y el mismo pago (migración 259). */
+  async reprogramarRevision(consultationId, scheduledAtIso) {
+    const { data, error } = await supabase.rpc('reprogramar_consulta_en_revision', {
+      p_consultation_id: consultationId, p_scheduled_at: scheduledAtIso,
+    })
+    if (error) throw error
+    return toCamelCase(data)
+  },
+
   async getDailyAccess(consultationId) {
     // La simulación nunca abre una sala real (no hay nadie del otro lado y
     // Daily se cobra por minuto): `VideoCall.jsx` usa el mock del SDK, así que

@@ -107,6 +107,12 @@ export default function ConsultationReview({ profile }) {
     }
   }, [consultationId, profile?.id])
 
+  // Menos de 1 minuto juntos (migración 259): en vez del cierre, la pregunta
+  // "¿Tuviste un problema?". La decide la base; acá sólo se sigue.
+  useEffect(() => {
+    if (consultation?.status === 'under_review') navigate(`/paciente/consulta/revision/${consultationId}`, { replace: true })
+  }, [consultation?.status, consultationId])
+
   const proName = consultation?.professional?.fullName ?? 'Profesional'
   const proAvatar = consultation?.professional?.avatarUrl ?? null
   const pp = consultation?.professional?.professionalProfiles
