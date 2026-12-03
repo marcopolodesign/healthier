@@ -297,6 +297,15 @@ try {
   const { data: tr2 } = await admin.from('consultations').select('status, aviso_equipo_motivo').eq('id', trabada).single()
   tr2?.aviso_equipo_motivo && tr2.status === 'under_review'
     ? ok(`"reprogramar" sin horario a las 24 h → aviso al equipo y sigue a revisar`) : mal(`trabada: ${JSON.stringify(tr2)}`)
+
+  const inmVieja = await consultaCerrando(ctx, [], { cierreHaceMin: 1, inmediata: true })
+  await pro.c.rpc('completar_cierre_de_consulta', { p_consultation_id: inmVieja, p_closing_notes: null, p_motivo_sin_codigo: 'x' })
+  await admin.from('consultations').update({ revision_desde: hace(8 * 86400) }).eq('id', inmVieja)
+  await admin.rpc('completar_revisiones_sin_respuesta')
+  await admin.rpc('avisar_revisiones_trabadas')
+  const { data: iv } = await admin.from('consultations').select('status, aviso_equipo_motivo').eq('id', inmVieja).single()
+  iv?.status === 'under_review' && iv.aviso_equipo_motivo
+    ? ok('inmediata sin respuesta: no se completa sola (retención) y va al equipo') : mal(`inmediata vieja: ${JSON.stringify(iv)}`)
 } catch (e) {
   mal(e.message)
 } finally {

@@ -164,8 +164,8 @@ export default function CloseConsultationModal({
     await asentarNotaEnHC()
     await asentarConsultaEstructurada()
     await subirFactura()
-    // Menos de 1 minuto juntos (migración 259): la base la deja a revisar.
-    if (result?.status === 'under_review') toast.info('Quedó a revisar: estuvieron juntos menos de un minuto. Le preguntamos al paciente si quiere reprogramar.')
+    // Menos del umbral juntos (migración 259, 120 s): la base la deja a revisar.
+    if (result?.status === 'under_review') toast.info('Quedó a revisar: estuvieron juntos muy poco tiempo. Le preguntamos al paciente si quiere reprogramar.')
     else toast.success('Consulta finalizada correctamente')
     onFinalized?.()
   }

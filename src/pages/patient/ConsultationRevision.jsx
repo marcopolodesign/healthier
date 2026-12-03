@@ -15,7 +15,7 @@ import {
  * "¿Tuviste un problema?" — consulta que quedó a revisar (migración 259).
  *
  * La base pasa a `under_review` una videoconsulta en la que paciente y
- * profesional estuvieron juntos menos de 1 minuto. Acá el paciente contesta:
+ * profesional estuvieron juntos menos de 2 minutos. Acá el paciente contesta:
  *   · "No, estuvo bien" → la consulta queda completada.
  *   · "Sí, reprogramar" → elige otro horario con el mismo profesional; el turno
  *     vuelve a confirmado con el mismo pago (no se cobra de nuevo).
@@ -32,6 +32,7 @@ export default function ConsultationRevision() {
   const [enviando, setEnviando] = useState(false)
   const [schedule, setSchedule] = useState([])
   const [agendaCargada, setAgendaCargada] = useState(false)
+  const [agendaFallo, setAgendaFallo] = useState(false)
   const [ocupadas, setOcupadas] = useState([])
   const [slotMin, setSlotMin] = useState(DEFAULT_SLOT_DURATION_MINUTES)
   const [fecha, setFecha] = useState('')
@@ -54,7 +55,7 @@ export default function ConsultationRevision() {
     Promise.all([
       availabilityService.getSchedule(c.professionalId),
       consultationsService.getByProfessional(c.professionalId).catch(() => []),
-    ]).then(([s, cs]) => { setSchedule(s ?? []); setOcupadas(cs) }).catch(() => setSchedule([])).finally(() => setAgendaCargada(true))
+    ]).then(([s, cs]) => { setSchedule(s ?? []); setOcupadas(cs); setAgendaCargada(true) }).catch(() => setAgendaFallo(true))
   }, [quiereReprogramar, c?.professionalId])
 
   const responder = async (respuesta) => {
@@ -84,7 +85,8 @@ export default function ConsultationRevision() {
   }, [c?.status, c?.revisionRespuesta])
 
   const fechas = useMemo(() => buildDateOptions(14), [])
-  const sinHorarios = agendaCargada && quiereReprogramar && !inmediata
+  // Sólo con la agenda leída de verdad: un error de red no es "no hay horarios".
+  const sinHorarios = agendaCargada && !agendaFallo && quiereReprogramar && !inmediata
     && !fechas.some(d => buildTimeSlots(
       schedule.filter(e => e.dayOfWeek === d.dayOfWeek),
       new Set(ocupadas.filter(o => ACTIVE_CONSULTATION_STATUSES.includes(o.status) && o.scheduledAt && o.id !== id)
@@ -186,8 +188,11 @@ export default function ConsultationRevision() {
         {sinHorarios && (
           <p className="text-[14px] text-text-secondary">No hay horarios en las próximas dos semanas. Te vamos a escribir para coordinar.</p>
         )}
-        {!agendaCargada && (
+        {!agendaCargada && !agendaFallo && (
           <p className="text-[14px] text-text-secondary">Buscando horarios…</p>
+        )}
+        {agendaFallo && (
+          <p className="text-[14px] text-text-secondary">No pudimos cargar los horarios. Revisá tu conexión y volvé a entrar.</p>
         )}
         <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1">
           {fechasConAgenda.map(d => (
