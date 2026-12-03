@@ -544,6 +544,43 @@ export function consultaARevisar(c: ConsultaBase): Sent {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// 8quater · Revisión que necesita al equipo — a Nacho y a info@ (migración 259)
+// ═══════════════════════════════════════════════════════════════════════════
+// Sale una sola vez por consulta, cuando lo que quedó a revisar ya no lo
+// resuelve el paciente solo (inmediata, sin agenda, sin horario elegido). Los
+// destinatarios salen de platform_settings.avisos_equipo_emails.
+export function revisionParaElEquipo(c: ConsultaBase & {
+  motivoEquipo: string; motivoRevision: string | null; segundosJuntos: number | null; fuente: string | null;
+}): Sent {
+  const rows = [
+    { label: 'Qué pasa', value: esc(c.motivoEquipo) },
+    { label: 'Paciente', value: esc(c.patientFullName) },
+    { label: 'Profesional', value: esc(c.professionalName) },
+    { label: 'Fecha', value: esc(c.scheduledAt ? fechaYHora(c.scheduledAt) : 'Sin fecha') },
+    { label: 'Modalidad', value: esc(modalidad(c.modality, c.isOnDemand)) },
+    ...(c.motivoRevision ? [{ label: 'Por qué quedó a revisar', value: esc(c.motivoRevision) }] : []),
+    ...(c.segundosJuntos != null
+      ? [{ label: 'Tiempo juntos', value: esc(`${c.segundosJuntos} s (${c.fuente === 'daily' ? 'según Daily' : 'según la bitácora'})`) }]
+      : []),
+    ...(c.priceAtBooking ? [{ label: 'Monto', value: esc(money(c.priceAtBooking)) }] : []),
+  ]
+  const body = [
+    p('Una consulta que quedó a revisar necesita que alguien del equipo la resuelva.'),
+    panel(rows, 'amber'),
+    button(`${APP_URL}/super-admin/consultas?id=${c.id}`, 'Abrir en super admin', 'sage'),
+  ].join('')
+  return {
+    subject: `Consulta a revisar · ${c.patientFullName} con ${c.professionalName}`,
+    html: renderEmail({
+      preheader: c.motivoEquipo,
+      eyebrow: 'Para el equipo', accent: 'amber',
+      title: 'Hay que resolver una consulta',
+      body,
+    }),
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // 9 · Bienvenida — al paciente recién registrado
 // ═══════════════════════════════════════════════════════════════════════════
 /**

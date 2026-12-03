@@ -84,6 +84,15 @@ export default function ConsultationRevision() {
   }, [c?.status, c?.revisionRespuesta])
 
   const fechas = useMemo(() => buildDateOptions(14), [])
+  const sinHorarios = agendaCargada && quiereReprogramar && !inmediata
+    && !fechas.some(d => buildTimeSlots(
+      schedule.filter(e => e.dayOfWeek === d.dayOfWeek),
+      new Set(ocupadas.filter(o => ACTIVE_CONSULTATION_STATUSES.includes(o.status) && o.scheduledAt && o.id !== id)
+        .map(o => relojBuenosAires(new Date(o.scheduledAt).getTime()))
+        .filter(x => fechaISOBuenosAires(x) === d.value).map(x => horaHHMMBuenosAires(x))),
+      slotMin, horaMinimaParaHoy(d.value)).length)
+  // "Te vamos a escribir para coordinar": que el equipo se entere (lo decide la base, una vez).
+  useEffect(() => { if (sinHorarios) consultationsService.avisarSinHorarios(id).catch(() => {}) }, [sinHorarios, id])
   const dias = new Set(schedule.map(e => e.dayOfWeek))
   const fechasConAgenda = fechas.filter(d => dias.has(d.dayOfWeek))
   const horas = useMemo(() => {
@@ -174,7 +183,7 @@ export default function ConsultationRevision() {
       <div className="flex flex-col gap-6 mt-8">
         <Encabezado />
         <h1 className="font-serif font-light text-[28px] leading-[1.1] text-text-primary">Elegí otro horario</h1>
-        {agendaCargada && fechasConAgenda.length === 0 && (
+        {sinHorarios && (
           <p className="text-[14px] text-text-secondary">No hay horarios en las próximas dos semanas. Te vamos a escribir para coordinar.</p>
         )}
         {!agendaCargada && (

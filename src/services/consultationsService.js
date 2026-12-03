@@ -232,6 +232,12 @@ export const consultationsService = {
     return toCamelCase(data)
   },
 
+  /** El selector no encontró horarios: avisa al equipo (una vez, lo decide la base). */
+  async avisarSinHorarios(consultationId) {
+    const { error } = await supabase.rpc('avisar_sin_horarios_para_reprogramar', { p_consultation_id: consultationId })
+    if (error) throw error
+  },
+
   /** Horario nuevo con el mismo profesional y el mismo pago (migración 259). */
   async reprogramarRevision(consultationId, scheduledAtIso) {
     const { data, error } = await supabase.rpc('reprogramar_consulta_en_revision', {

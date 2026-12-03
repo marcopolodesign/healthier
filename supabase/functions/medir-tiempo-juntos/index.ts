@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
   let corregida = false
   const sinDecidir = !c.revision_respuesta && !c.revision_resuelta_at
   const { data: ps } = await sb.from('platform_settings').select('revision_umbral_segundos').eq('id', 1).maybeSingle()
-  const umbral = ps?.revision_umbral_segundos ?? 60
+  const umbral = ps?.revision_umbral_segundos ?? 120
   if (c.status === 'under_review' && sinDecidir && segundos >= umbral) {
     // Se marcó con una medición parcial y Daily dice que la consulta pasó.
     const { error: okErr } = await sb.from('consultations')
