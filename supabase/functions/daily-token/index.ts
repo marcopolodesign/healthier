@@ -84,7 +84,8 @@ Deno.serve(async (req) => {
     // pegar la URL vieja o tocar "atrás" para volver a entrar.
     // Terminales (completed/cancelled/no_show/expired) también se bloquean:
     // la sala ya no tiene sentido una vez que la consulta cerró.
-    const noJoinableStatuses = ['closing', 'completed', 'cancelled', 'no_show', 'expired']
+    // `under_review` (259): la consulta se revisa o se reprograma; no se vuelve a entrar.
+    const noJoinableStatuses = ['closing', 'completed', 'cancelled', 'no_show', 'expired', 'under_review']
     if (noJoinableStatuses.includes(consultation.status)) {
       const msg = consultation.status === 'closing'
         ? 'La consulta está cerrando — todavía no se puede reingresar.'

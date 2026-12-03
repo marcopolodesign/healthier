@@ -143,12 +143,19 @@ try {
     [50, 'professional', 'call_participant_left', { owner: false, participant_id: 'p-pac' }],
     [70, 'professional', 'call_left', { intencional: true }],
   ])
+  const pestania = await consultaCerrando(ctx, [ // el paciente cierra la pestaña a los 30 s (sin call_left)
+    [0, 'professional', 'call_joined'], [5, 'patient', 'call_joined'],
+    [5, 'professional', 'call_participant_joined', { owner: false, participant_id: 'p-pac' }],
+    [35, 'professional', 'call_participant_left', { owner: false, participant_id: 'p-pac' }],
+    [600, 'professional', 'call_left', { intencional: true }],
+  ])
   const larga = await consultaCerrando(ctx, [
     [0, 'professional', 'call_joined'], [5, 'patient', 'call_joined'],
     [905, 'patient', 'call_left'], [910, 'professional', 'call_left', { intencional: true }],
   ])
   const conCodigo = await consultaCerrando(ctx, [[0, 'professional', 'call_joined']], { codigoVerificado: true })
 
+  await admin.from('consultations').update({ professional_ended_at: new Date().toISOString(), patient_ended_at: new Date().toISOString() }).eq('id', nunca)
   const { error: eCron } = await admin.rpc('cerrar_consultas_colgadas')
   if (eCron) throw new Error(`cron: ${eCron.message}`)
 
@@ -160,6 +167,7 @@ try {
   await esperado(nunca, 'paciente nunca entró (e107e4a3)', 'under_review')
   await esperado(real63, 'juntos ~62 s (51c075cb)', (ps?.revision_umbral_segundos ?? 60) > 62 ? 'under_review' : 'completed')
   await esperado(corta40, 'juntos 40 s, paciente desde la app', 'under_review')
+  await esperado(pestania, 'paciente cerró la pestaña a los 30 s', 'under_review')
   await esperado(larga, 'juntos 15 min', 'completed')
   await esperado(conCodigo, 'código verificado, 0 s', 'completed')
 
@@ -187,6 +195,10 @@ try {
   tr.status === 'under_review' && tr.segundos_juntos !== 999
     ? ok('el profesional no esquiva la revisión mandando segundos_juntos inventados')
     : mal(`con segundos_juntos inventados quedó ${tr.status} / ${tr.segundos_juntos}`)
+  const codigoTrucho = await consultaCerrando(ctx, [[0, 'professional', 'call_joined']], { cierreHaceMin: 1 })
+  const { error: eCod } = await pro.c.from('consultations')
+    .update({ closing_code_verified_at: new Date().toISOString() }).eq('id', codigoTrucho)
+  eCod ? ok('el profesional no marca el código como verificado por la API') : mal('el profesional escribió closing_code_verified_at directo')
   const { error: eAjeno } = await pro.c.rpc('responder_revision_consulta', { p_consultation_id: nunca, p_respuesta: 'estuvo_bien' })
   eAjeno ? ok('el profesional no puede responder por el paciente') : mal('el profesional respondió la revisión')
 
@@ -211,6 +223,8 @@ try {
   if (eRep) mal(`reprogramar falló: ${eRep.message}`)
   else {
     const r = await leer(nunca)
+    const { data: fin } = await admin.from('consultations').select('patient_ended_at, professional_ended_at, closing_notes').eq('id', nunca).single()
+    !fin.patient_ended_at && !fin.professional_ended_at ? ok('el turno nuevo arranca sin el cierre del anterior') : mal(`quedó cierre viejo: ${JSON.stringify(fin)}`)
     r.status === 'confirmed' && new Date(r.scheduled_at).toISOString() === nuevo && r.payment_status === 'exempt'
       ? ok(`turno nuevo ${nuevo} confirmed, mismo pago (${r.payment_status})`)
       : mal(`reprogramada quedó ${r.status} ${r.scheduled_at} ${r.payment_status}`)

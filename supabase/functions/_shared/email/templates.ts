@@ -523,10 +523,13 @@ export function turnoReprogramado(c: ConsultaBase & { paraQuien: 'paciente' | 'p
 export function consultaARevisar(c: ConsultaBase): Sent {
   const accent = ACCENT_POR_VERTICAL[c.vertical ?? ''] ?? 'sage'
   const base = `${APP_URL}/paciente/consulta/revision/${c.id}`
+  // Una inmediata no tiene agenda para elegir otro horario: lo resolvemos nosotros.
   const body = [
     p(`Hola <strong style="color:${C.ink}">${esc(c.patientName)}</strong>, vimos que tu videoconsulta con <strong style="color:${C.ink}">${esc(c.professionalName)}</strong> terminó muy rápido.`),
-    p('¿Tuviste un problema? Si necesitás, la reprogramamos con el mismo profesional, sin volver a pagar.'),
-    button(`${base}?respuesta=reprogramar`, 'Sí, reprogramar', accent),
+    p(c.isOnDemand
+      ? '¿Tuviste un problema? Contanos y lo resolvemos, sin volver a pagar.'
+      : '¿Tuviste un problema? Si necesitás, la reprogramamos con el mismo profesional, sin volver a pagar.'),
+    button(`${base}?respuesta=reprogramar`, c.isOnDemand ? 'Sí, tuve un problema' : 'Sí, reprogramar', accent),
     link(`${base}?respuesta=estuvo_bien`, 'No, estuvo bien'),
   ].join('')
   return {
