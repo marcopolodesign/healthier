@@ -405,6 +405,17 @@ Deno.serve(async (req) => {
         ])
       }
 
+      case 'a-revisar': {
+        const c = await requiereConsulta(sb, body.consultationId)
+        if (!c) return json({ error: 'Consulta no encontrada' }, 404)
+        // Viaja por pg_net: si el paciente ya contestó antes de que salga el
+        // mail (lo vio en la app), la pregunta ya no corresponde.
+        if (c.row.status !== 'under_review' && !body.preview) return json({ skipped: true, reason: 'la consulta ya no está a revisar' })
+        return await salida({ consultationId: c.base.id }, [
+          { to: c.patientEmail, ...T.consultaARevisar(c.base) },
+        ])
+      }
+
       case 'cancelada': {
         const c = await requiereConsulta(sb, body.consultationId)
         if (!c) return json({ error: 'Consulta no encontrada' }, 404)

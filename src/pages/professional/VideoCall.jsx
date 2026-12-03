@@ -33,6 +33,7 @@ import GuiaSimulacion from '../../components/professional/GuiaSimulacion'
 import { esWebViewDeLaApp } from '../../lib/enApp'
 import CodigoAlCortarSheet from '../../components/professional/CodigoAlCortarSheet'
 import { alCortar, avisarALaApp, MENSAJE_APP } from '../../lib/codigoAlCortar'
+import PruebaDeDispositivos from '../../components/video/PruebaDeDispositivos'
 
 const NO_SHOW_TIMEOUT_MS = 5 * 60 * 1000 // 5 minutes
 
@@ -1326,6 +1327,10 @@ export default function ProfessionalVideoCall({ profile }) {
    * no el canal de presencia.
    */
   const [joinGate, setJoinGate] = useState(false)
+  // Prueba de cámara y micrófono antes de conectarse a Daily (2026-12-03, caso
+  // 51c075cb: la profesional entró desde una compu sin cámara y nadie lo supo).
+  // No bloquea. En la simulación no se muestra.
+  const [pruebaHecha, setPruebaHecha] = useState(() => simulacion.esSimulado(id))
   // joining: actively connecting to Daily.co (after bothReady)
   const [joining, setJoining] = useState(false)
   // "Entrar igual a la sala" es la salida por si el aviso de que el paciente
@@ -1544,7 +1549,7 @@ export default function ProfessionalVideoCall({ profile }) {
 
   // ── Step 3: Join Daily.co when both are ready ───────────────────────────────
   useEffect(() => {
-    if (!joinGate) return
+    if (!joinGate || !pruebaHecha) return
     let destroyed = false
     setJoining(true)
 
@@ -1603,6 +1608,14 @@ export default function ProfessionalVideoCall({ profile }) {
         })
 
         call.on('participant-left', ({ participant }) => {
+          // El paciente se fue: queda en la bitácora para medir cuánto
+          // estuvieron juntos (migración 259). La app del paciente no escribe
+          // sus propios eventos, así que esto es lo único que lo cubre.
+          if (!participant?.local) {
+            consultationEventsService.log(id, 'call_participant_left',
+              { participant_id: participant?.session_id, owner: participant?.owner, user_name: participant?.user_name },
+              { role: 'professional' })
+          }
           if (!participant.local && !destroyed) setRemote(null)
         })
 
@@ -1637,7 +1650,7 @@ export default function ProfessionalVideoCall({ profile }) {
       callRef.current?.leave()
       callRef.current?.destroy()
     }
-  }, [joinGate, simulando])
+  }, [joinGate, pruebaHecha, simulando])
 
   async function toggleCam() {
     const next = !camOn
@@ -1812,6 +1825,22 @@ export default function ProfessionalVideoCall({ profile }) {
     setNoShowBanner(false)
     // Reset 5-minute timer
     noShowTimerRef.current = setTimeout(() => setNoShowBanner(true), NO_SHOW_TIMEOUT_MS)
+  }
+
+  if (!pruebaHecha) {
+    return (
+      <PruebaDeDispositivos
+        consultationId={id}
+        rol="professional"
+        actorId={profile?.id}
+        nombreOtro={consultation?.patient?.fullName}
+        detalle={consultation?.scheduledAt
+          ? new Date(consultation.scheduledAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
+          : null}
+        linkCelular={`${window.location.origin}/profesional/videollamada/${id}`}
+        onEntrar={() => setPruebaHecha(true)}
+      />
+    )
   }
 
   return (

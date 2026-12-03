@@ -94,6 +94,7 @@ import HistoriaClinicaPaciente from './pages/paciente/HistoriaClinicaPaciente'
 import WaitingRoom from './pages/patient/WaitingRoom'
 import ConsultationReview from './pages/patient/ConsultationReview'
 import ConsultationSummary from './pages/patient/ConsultationSummary'
+import ConsultationRevision from './pages/patient/ConsultationRevision'
 import ReservarConsulta from './pages/patient/ReservarConsulta'
 import FamiliarDetalle from './pages/patient/FamiliarDetalle'
 import PatientRecetas from './pages/patient/Recetas'
@@ -572,6 +573,7 @@ export default function App() {
           <Route path="/paciente/sala-espera/:consultationId" element={<WaitingRoom profile={profile} />} />
           <Route path="/paciente/pago" element={<PaymentPage profile={profile} />} />
           <Route path="/paciente/consulta/review/:consultationId" element={<ConsultationReview profile={profile} />} />
+          <Route path="/paciente/consulta/revision/:id" element={<ConsultationRevision profile={profile} />} />
           <Route path="/paciente/consulta/resumen/:id" element={<ConsultationSummary profile={profile} />} />
           <Route path="/paciente/recetas"             element={<PatientRecetas     profile={profile} />} />
           <Route path="/paciente/certificados"        element={<PatientCertificados profile={profile} />} />

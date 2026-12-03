@@ -283,6 +283,9 @@ Deno.serve(async (req) => {
         properties: {
           room_name: roomName,
           user_name: userName,
+          // Migración 259: `medir-tiempo-juntos` distingue quién es quién en
+          // `/meetings` de Daily por este id (el perfil de quien entra).
+          user_id: user.id,
           is_owner: isProfessional,
           enable_recording: false,
         },

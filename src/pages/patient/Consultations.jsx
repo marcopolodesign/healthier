@@ -38,6 +38,8 @@ const STATUS_CLASS = {
   in_progress: 'status-in-progress',
   // El profesional cortó la llamada y está cargando el cierre (migración 098).
   closing:     'bg-amber-50 text-amber-700',
+  // Menos de 1 minuto juntos (migración 259): se le pregunta si tuvo un problema.
+  under_review: 'bg-amber-50 text-amber-700',
   expired:     'status-expired',
   no_show:     'bg-orange-50 text-orange-700',
 }
@@ -45,6 +47,7 @@ const STATUS_LABEL = {
   confirmed: 'Confirmado', pending: 'Pendiente',
   cancelled: 'Cancelado',  completed: 'Finalizado', in_progress: 'En Curso',
   closing: 'Preparando receta',
+  under_review: 'A revisar',
   expired: 'Vencido', no_show: 'Ausente',
 }
 
@@ -625,6 +628,7 @@ export default function PatientConsultations({ profile }) {
           // botón de "Entrar a Sala" (migración 098: el paciente no puede
           // reingresar), sólo un indicador de que ya está en camino.
           const isClosing = view === 'upcoming' && t.status === 'closing'
+          const enRevision = view === 'upcoming' && t.status === 'under_review'
           // La receta que ve el paciente es el PDF firmado que emitió RCTA, no un
           // archivo que subió el profesional (2026-07-29). Una consulta puede tener
           // más de una receta, y cada receta más de un medicamento — se deduplica
@@ -645,7 +649,7 @@ export default function PatientConsultations({ profile }) {
             && ['confirmed', 'pending'].includes(t.status)
             && t.modality !== 'video'
             && proPerfil?.latitude != null && proPerfil?.longitude != null
-          const hasActions = isUpcomingActive || isInProgressVideo || isClosing || puedeIrAlConsultorio || (view === 'past' && t.status === 'completed') || isRefundedCredit || isRefundPending || isRefundRejected
+          const hasActions = isUpcomingActive || isInProgressVideo || isClosing || enRevision || puedeIrAlConsultorio || (view === 'past' && t.status === 'completed') || isRefundedCredit || isRefundPending || isRefundRejected
           return (
             <div key={t.id} className="bg-bg-secondary rounded-2xl border border-border-default overflow-hidden">
               <div className="flex">
@@ -717,6 +721,11 @@ export default function PatientConsultations({ profile }) {
                     <div className="flex-1 py-3 flex items-center justify-center gap-1.5 text-[13px] text-amber-700 font-semibold">
                       <Clock className="w-4 h-4" /> Preparando tu receta
                     </div>
+                  )}
+                  {enRevision && (
+                    <button onClick={() => navigate(`/paciente/consulta/revision/${t.id}`)} className="flex-1 py-3 text-[13px] font-semibold text-brand flex items-center justify-center gap-1.5 hover:bg-brand-muted transition-colors">
+                      ¿Tuviste un problema?
+                    </button>
                   )}
                   {view === 'upcoming' && ['confirmed', 'pending'].includes(t.status) && (
                     <button onClick={() => { setCancelTarget(t); setCancelReason('') }} className={`py-3 text-[13px] font-semibold text-error flex items-center justify-center gap-1.5 hover:bg-red-50 transition-colors ${(t.status === 'confirmed' && t.modality === 'video') || puedeIrAlConsultorio ? 'w-24 border-l border-border-default' : 'flex-1'}`}>

@@ -13,6 +13,7 @@ import PreconsultaForm from '../../components/patient/PreconsultaForm'
 import { useEspecialidades } from '../../hooks/useEspecialidades'
 import { verticalDeConsulta } from '../../lib/verticalDeConsulta'
 import { terminoLaLlamada } from '../../lib/cierreConsulta'
+import PruebaDeDispositivos from '../../components/video/PruebaDeDispositivos'
 
 // Margen antes de cerrarle la llamada al paciente cuando el profesional se va: un
 // refresh del profesional también dispara `participant-left`.
@@ -55,7 +56,7 @@ function VideoTile({ track, muted = false, mirror = false, className = '' }) {
  *  2. Show PreconsultaForm first.
  *  3. After submit/skip → join Daily.co room via createCallObject (no prebuilt UI).
  */
-export default function PatientVideoCall() {
+export default function PatientVideoCall({ profile }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const callRef = useRef(null)
@@ -99,6 +100,9 @@ export default function PatientVideoCall() {
   // Pre-consulta gate
   const [showPreconsulta, setShowPreconsulta] = useState(false)
   const [preconsultaDone, setPreconsultaDone] = useState(false)
+  // Prueba de cámara y micrófono (2026-12-03): después de la pre-consulta y
+  // antes de anunciarse al profesional. No bloquea: se puede entrar igual.
+  const [pruebaHecha, setPruebaHecha] = useState(id === '1')
 
   // Camera/mic controls
   const [camOn, setCamOn] = useState(true)
@@ -146,7 +150,7 @@ export default function PatientVideoCall() {
         // antes de la pre-consulta y de pedir acceso a Daily. El bloqueo real
         // (por si alguien pega la URL o toca "atrás") vive en el servidor:
         // `daily-token` rechaza el token mientras el estado sea `closing`.
-        if (cons?.status === 'closing' || cons?.status === 'completed') {
+        if (['closing', 'completed', 'under_review'].includes(cons?.status)) {
           navigate(`/paciente/consulta/review/${consultationId}`, { replace: true })
           return
         }
@@ -197,7 +201,7 @@ export default function PatientVideoCall() {
 
   // ── Step 2: Join presence channel after preconsulta ─────────────────────────
   useEffect(() => {
-    if (!preconsultaDone || loadingConsultation) return
+    if (!preconsultaDone || !pruebaHecha || loadingConsultation) return
     const consultationId = id === '1' ? null : id
     if (!consultationId) { setBothReady(true); return } // demo mode: skip presence
 
@@ -248,7 +252,7 @@ export default function PatientVideoCall() {
       supabase.removeChannel(ch)
       channelRef.current = null
     }
-  }, [preconsultaDone, loadingConsultation, id])
+  }, [preconsultaDone, pruebaHecha, loadingConsultation, id])
 
   // ── Step 3: Join Daily.co when both are ready ───────────────────────────────
   useEffect(() => {
@@ -469,6 +473,22 @@ export default function PatientVideoCall() {
           <span className="text-white/60 text-sm font-medium">Preparando sala...</span>
         </div>
       </div>
+    )
+  }
+
+  if (preconsultaDone && !pruebaHecha) {
+    return (
+      <PruebaDeDispositivos
+        consultationId={id}
+        rol="patient"
+        actorId={profile?.id}
+        nombreOtro={consultation?.professional?.fullName}
+        detalle={consultation?.scheduledAt
+          ? new Date(consultation.scheduledAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
+          : null}
+        linkCelular={`${window.location.origin}/paciente/sala-espera/${id}`}
+        onEntrar={() => setPruebaHecha(true)}
+      />
     )
   }
 

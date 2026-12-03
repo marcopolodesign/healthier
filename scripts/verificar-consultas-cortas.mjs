@@ -1,0 +1,223 @@
+#!/usr/bin/env node
+/**
+ * Control de "consultas cortas" (migración 259) — SÓLO STAGING.
+ *
+ *   node scripts/verificar-consultas-cortas.mjs
+ *
+ * Falla si una videoconsulta con menos de 1 minuto juntos (umbral en
+ * platform_settings.revision_umbral_segundos) se cierra como `completed`.
+ * Reproduce con datos de staging los dos casos reales de producción:
+ *
+ *   · e107e4a3 (01/12): el paciente nunca entró; la profesional entró y salió
+ *     tres veces, terminó → closing → el cron la completó.
+ *   · 51c075cb (03/12): juntos ~1 minuto, la profesional terminó → closing →
+ *     el cron la completó. Con los tiempos reales (62–63 s) queda POR ENCIMA
+ *     del umbral de 60 s: se prueba igual, para que el día que se mueva el
+ *     umbral se vea acá.
+ *
+ * Y los bordes: 40 s juntos por el cierre del profesional, código verificado
+ * con 0 s (completed), respuestas del paciente ("estuvo bien" → completed;
+ * "reprogramar" → turno nuevo `confirmed` con el mismo pago), y que ni el
+ * paciente ni el profesional puedan sacar una consulta de la revisión por la
+ * API.
+ *
+ * Los eventos van con fechas inventadas en el pasado (la medición por la
+ * bitácora). Las salas son inventadas, así que la medición de Daily no
+ * participa: eso lo cubre `medir-tiempo-juntos` (ver catchup).
+ * Borra todo lo que crea.
+ */
+import { createClient } from '@supabase/supabase-js'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
+
+const leerEnv = (ruta) => {
+  try {
+    return Object.fromEntries(
+      readFileSync(ruta, 'utf8').split('\n')
+        .filter(l => l.includes('=') && !l.trimStart().startsWith('#'))
+        .map(l => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).trim().replace(/^["']|["']$/g, '')] }),
+    )
+  } catch { return {} }
+}
+const env = { ...leerEnv(join(homedir(), 'Local', '.env')) }
+const URL = env.HEALTHIER_STAGING_SUPABASE_URL
+const ANON = env.HEALTHIER_STAGING_SUPABASE_ANON_KEY
+const SERVICE = env.HEALTHIER_STAGING_SUPABASE_SERVICE_ROLE_KEY
+if (!URL || !SERVICE || !ANON) { console.error('Faltan HEALTHIER_STAGING_* en ~/Local/.env'); process.exit(1) }
+if (URL.includes('aixjejdoofervrkggbkd')) { console.error('Esto es producción. Sólo staging.'); process.exit(1) }
+
+const admin = createClient(URL, SERVICE, { auth: { persistSession: false } })
+
+let fallos = 0
+const ok = m => console.log(`  ✅ ${m}`)
+const mal = m => { fallos++; console.log(`  ❌ ${m}`) }
+const nota = m => console.log(`  ·  ${m}`)
+
+async function sesion(email) {
+  const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
+  if (error) throw new Error(`magic link ${email}: ${error.message}`)
+  const c = createClient(URL, ANON, { auth: { persistSession: false } })
+  const { data: s, error: e2 } = await c.auth.verifyOtp({ token_hash: data.properties.hashed_token, type: 'magiclink' })
+  if (e2) throw new Error(`sesión ${email}: ${e2.message}`)
+  return { c, id: s.user.id }
+}
+
+const creadas = []
+const hace = (seg, base = Date.now()) => new Date(base - seg * 1000).toISOString()
+
+/** Consulta de video en `closing`, con la bitácora que se le pase (seg relativos al inicio). */
+async function consultaCerrando(ctx, eventos, { codigoVerificado = false, cierreHaceMin = 15 } = {}) {
+  const inicio = Date.now() - (cierreHaceMin * 60 + 600) * 1000
+  const { data: c, error } = await admin.from('consultations').insert({
+    patient_id: ctx.paciente.id,
+    professional_id: ctx.pro.id,
+    status: 'confirmed',
+    modality: 'video',
+    scheduled_at: new Date(inicio).toISOString(),
+    payment_status: 'exempt',
+    daily_room_url: 'https://healthier.daily.co/sala-de-prueba-259',
+    daily_room_name: 'sala-de-prueba-259',
+    mail_reserva_enviado_at: new Date().toISOString(),
+  }).select('id').single()
+  if (error) throw new Error(`no se pudo crear la consulta: ${error.message}`)
+  creadas.push(c.id)
+  const filas = eventos.map(([s, actor_role, event, detail]) => ({
+    consultation_id: c.id, actor_role, event, detail: detail ?? null,
+    created_at: new Date(inicio + s * 1000).toISOString(),
+  }))
+  if (filas.length) {
+    const { error: eEv } = await admin.from('consultation_events').insert(filas)
+    if (eEv) throw new Error(`eventos: ${eEv.message}`)
+  }
+  await admin.from('consultations').update({ status: 'in_progress' }).eq('id', c.id)
+  const cierre = { status: 'closing', closing_started_at: hace(cierreHaceMin * 60) }
+  if (codigoVerificado) cierre.closing_code_verified_at = hace(cierreHaceMin * 60 + 30)
+  const { error: eC } = await admin.from('consultations').update(cierre).eq('id', c.id)
+  if (eC) throw new Error(`pasar a closing: ${eC.message}`)
+  return c.id
+}
+
+const leer = async id => (await admin.from('consultations')
+  .select('status, segundos_juntos, segundos_juntos_fuente, revision_motivo, revision_respuesta, scheduled_at, payment_status, completed_at')
+  .eq('id', id).single()).data
+
+/** El próximo horario libre de la agenda del profesional (lunes a viernes 15:00 ART). */
+function proximoTurno(diasMin = 2) {
+  const d = new Date(Date.now() + diasMin * 86400_000)
+  while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1)
+  d.setUTCHours(18, 0, 0, 0) // 15:00 en Buenos Aires
+  return d.toISOString()
+}
+
+try {
+  const paciente = await sesion('paciente@healthier.app')
+  const pro = await sesion('profesional@healthier.app')
+  const ctx = { paciente, pro }
+  const { data: ps } = await admin.from('platform_settings').select('revision_umbral_segundos').eq('id', 1).single()
+  nota(`umbral: ${ps?.revision_umbral_segundos} s`)
+
+  // ── Casos que cierra el cron ─────────────────────────────────────────────
+  console.log('\n── El cron cierra lo que quedó en closing')
+  const nunca = await consultaCerrando(ctx, [ // como e107e4a3
+    [0, 'professional', 'call_page_opened'], [4, 'professional', 'call_joined'],
+    [245, 'professional', 'call_left', { intencional: false }], [250, 'professional', 'call_page_opened'],
+    [438, 'professional', 'call_joined'], [639, 'professional', 'call_left', { intencional: false }],
+    [642, 'professional', 'call_page_opened'], [857, 'professional', 'call_joined'],
+    [1348, 'professional', 'call_left', { intencional: true }],
+  ])
+  const real63 = await consultaCerrando(ctx, [ // como 51c075cb
+    [0, 'professional', 'call_page_opened'],
+    [33, 'patient', 'call_joined'],
+    [33, 'patient', 'call_participant_joined', { owner: true, participant_id: 'p-pro' }],
+    [36, 'professional', 'call_joined'],
+    [36, 'professional', 'call_participant_joined', { owner: false, participant_id: 'p-pac' }],
+    [97, 'patient', 'call_left'],
+    [98, 'professional', 'call_page_opened'],
+    [104, 'professional', 'call_joined'],
+    [112, 'professional', 'call_left', { intencional: true }],
+  ])
+  const corta40 = await consultaCerrando(ctx, [ // paciente de la app: sólo lo ve la web del profesional
+    [0, 'professional', 'call_joined'],
+    [10, 'professional', 'call_participant_joined', { owner: false, participant_id: 'p-pac' }],
+    [50, 'professional', 'call_participant_left', { owner: false, participant_id: 'p-pac' }],
+    [70, 'professional', 'call_left', { intencional: true }],
+  ])
+  const larga = await consultaCerrando(ctx, [
+    [0, 'professional', 'call_joined'], [5, 'patient', 'call_joined'],
+    [905, 'patient', 'call_left'], [910, 'professional', 'call_left', { intencional: true }],
+  ])
+  const conCodigo = await consultaCerrando(ctx, [[0, 'professional', 'call_joined']], { codigoVerificado: true })
+
+  const { error: eCron } = await admin.rpc('cerrar_consultas_colgadas')
+  if (eCron) throw new Error(`cron: ${eCron.message}`)
+
+  const esperado = async (id, nombre, estado) => {
+    const r = await leer(id)
+    const det = `${r.segundos_juntos ?? '—'} s (${r.segundos_juntos_fuente ?? '—'})${r.revision_motivo ? ` · "${r.revision_motivo}"` : ''}`
+    r.status === estado ? ok(`${nombre} → ${estado} · ${det}`) : mal(`${nombre} → ${r.status}, se esperaba ${estado} · ${det}`)
+  }
+  await esperado(nunca, 'paciente nunca entró (e107e4a3)', 'under_review')
+  await esperado(real63, 'juntos ~62 s (51c075cb)', (ps?.revision_umbral_segundos ?? 60) > 62 ? 'under_review' : 'completed')
+  await esperado(corta40, 'juntos 40 s, paciente desde la app', 'under_review')
+  await esperado(larga, 'juntos 15 min', 'completed')
+  await esperado(conCodigo, 'código verificado, 0 s', 'completed')
+
+  // ── El profesional cierra a mano ─────────────────────────────────────────
+  console.log('\n── El profesional cierra con "cerrar sin código"')
+  const aMano = await consultaCerrando(ctx, [[0, 'professional', 'call_joined'], [20, 'professional', 'call_left', { intencional: true }]], { cierreHaceMin: 1 })
+  const { data: rpc, error: eRpc } = await pro.c.rpc('completar_cierre_de_consulta', {
+    p_consultation_id: aMano, p_closing_notes: null, p_motivo_sin_codigo: 'El paciente no se conectó',
+  })
+  if (eRpc) mal(`completar_cierre_de_consulta falló: ${eRpc.message}`)
+  else rpc?.status === 'under_review' ? ok('quedó under_review (el front recibe el estado real)') : mal(`quedó ${rpc?.status}`)
+
+  // ── Nadie la saca de la revisión por la API ──────────────────────────────
+  console.log('\n── La revisión no se esquiva por la API')
+  for (const [quien, s] of [['paciente', paciente], ['profesional', pro]]) {
+    await s.c.from('consultations').update({ status: 'completed' }).eq('id', nunca)
+    ;(await leer(nunca)).status === 'under_review' ? ok(`${quien} no la pudo completar`) : mal(`${quien} la sacó de la revisión`)
+  }
+  await paciente.c.from('consultations').update({ revision_respuesta: 'estuvo_bien' }).eq('id', nunca)
+  ;(await leer(nunca)).revision_respuesta == null ? ok('el paciente no escribe la respuesta sin la RPC') : mal('el paciente escribió revision_respuesta directo')
+  const { error: eAjeno } = await pro.c.rpc('responder_revision_consulta', { p_consultation_id: nunca, p_respuesta: 'estuvo_bien' })
+  eAjeno ? ok('el profesional no puede responder por el paciente') : mal('el profesional respondió la revisión')
+
+  // ── Las respuestas del paciente ──────────────────────────────────────────
+  console.log('\n── Responde el paciente')
+  const { data: bien, error: eBien } = await paciente.c.rpc('responder_revision_consulta', { p_consultation_id: aMano, p_respuesta: 'estuvo_bien' })
+  eBien ? mal(`"estuvo bien" falló: ${eBien.message}`)
+    : bien.status === 'completed' ? ok('"No, estuvo bien" → completed') : mal(`"estuvo bien" dejó ${bien.status}`)
+
+  const { error: eQuiere } = await paciente.c.rpc('responder_revision_consulta', { p_consultation_id: nunca, p_respuesta: 'reprogramar' })
+  const trasQuiere = await leer(nunca)
+  !eQuiere && trasQuiere.status === 'under_review' && trasQuiere.revision_respuesta === 'reprogramar'
+    ? ok('"Sí, reprogramar" queda a revisar hasta elegir horario') : mal(`"reprogramar": ${eQuiere?.message ?? trasQuiere.status}`)
+
+  const { error: eFuera } = await paciente.c.rpc('reprogramar_consulta_en_revision', {
+    p_consultation_id: nunca, p_scheduled_at: new Date(new Date(proximoTurno()).getTime() + 6 * 3600_000).toISOString(),
+  })
+  eFuera ? ok(`fuera de agenda rechazado: "${eFuera.message}"`) : mal('aceptó un horario fuera de la agenda')
+
+  const nuevo = proximoTurno()
+  const { data: rep, error: eRep } = await paciente.c.rpc('reprogramar_consulta_en_revision', { p_consultation_id: nunca, p_scheduled_at: nuevo })
+  if (eRep) mal(`reprogramar falló: ${eRep.message}`)
+  else {
+    const r = await leer(nunca)
+    r.status === 'confirmed' && new Date(r.scheduled_at).toISOString() === nuevo && r.payment_status === 'exempt'
+      ? ok(`turno nuevo ${nuevo} confirmed, mismo pago (${r.payment_status})`)
+      : mal(`reprogramada quedó ${r.status} ${r.scheduled_at} ${r.payment_status}`)
+  }
+} catch (e) {
+  mal(e.message)
+} finally {
+  if (creadas.length) {
+    await admin.from('consultation_events').delete().in('consultation_id', creadas)
+    await admin.from('email_log').delete().in('consultation_id', creadas)
+    const { error } = await admin.from('consultations').delete().in('id', creadas)
+    nota(error ? `no se pudieron borrar las consultas de prueba: ${error.message}` : `borradas ${creadas.length} consultas de prueba`)
+  }
+}
+
+console.log(fallos ? `\n❌ ${fallos} fallo(s)` : '\n✅ Todo en orden')
+process.exit(fallos ? 1 : 0)
