@@ -7,6 +7,8 @@ import { usePharmacyCart } from '../../context/PharmacyCartContext'
 import { mpService } from '../../services/mpService'
 import { toast } from '../../components/Toast'
 import { formatARS as fmtPrice } from '../../lib/format'
+import { puedeBonificarTeleclinica } from '../../lib/featureFlags'
+import { bonificarPorDefecto } from '../../lib/bonificar'
 
 export default function PharmacyPayment({ profile }) {
   const navigate = useNavigate()
@@ -38,7 +40,15 @@ export default function PharmacyPayment({ profile }) {
   const conReceta = (order?.items ?? []).some(it => it.recetaVia)
   // Un pedido con receta por resolver siempre va con tarjeta, aun bonificado:
   // la base no deja marcarlo 'exento' (254) y se cobra recién con la receta.
-  const bonificado = paymentExempt && !conReceta
+  // Interruptor "Bonificar este pedido" (Mateo, 2026-12-04), igual que en la
+  // consulta inmediata: sólo lo ve la cuenta de la allowlist y arranca prendido
+  // si el perfil es exento. Apagado, el pedido se paga con tarjeta. No abre
+  // nada en el servidor: bonificar sigue exigiendo `payment_exempt` en el
+  // trigger de la base (165) y pagar con tarjeta siempre estuvo permitido.
+  const puedeBonificar = puedeBonificarTeleclinica(profile)
+  const [bonificarElegido, setBonificar] = useState(null)
+  const bonificar = bonificarElegido ?? bonificarPorDefecto(paymentExempt)
+  const bonificado = paymentExempt && !conReceta && (puedeBonificar ? bonificar : true)
 
   useEffect(() => {
     mpService.getPaymentPlatformConfig().then(({ data }) => {
@@ -166,6 +176,24 @@ export default function PharmacyPayment({ profile }) {
           )}
         </div>
 
+        {puedeBonificar && paymentExempt && !conReceta && !paid && (
+          <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-brand/30 bg-brand-muted/30 cursor-pointer">
+            <span className="min-w-0">
+              <span className="block text-[14px] font-semibold text-text-primary">Bonificar este pedido</span>
+              <span className="block text-[14px] text-text-secondary">Sólo lo ve tu cuenta. Apagalo para pagar con tarjeta.</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              data-testid="farmacia-bonificar"
+              checked={bonificar}
+              disabled={paying}
+              onChange={e => { setBonificar(e.target.checked); setIntentoFallido(false) }}
+              className="switch-bonificar"
+            />
+          </label>
+        )}
+
         {conReceta && !addCardMode && (
           <p className="rounded-2xl bg-receta-nivel px-4 py-3 text-[14px] leading-[20px] text-brand-tertiary-hover">
             Reservamos el pago en tu tarjeta de crédito. Se cobra cuando la receta esté lista; si no corresponde, se libera y no pagás nada.
@@ -180,7 +208,7 @@ export default function PharmacyPayment({ profile }) {
               'w-full py-5 rounded-full font-bold text-[16px] flex items-center justify-center gap-3 transition-all',
               paid
                 ? 'bg-emerald-500 text-white scale-[1.02]'
-                : (paying || !selectedCardId)
+                : (paying || (!isDemoMode && !bonificado && !selectedCardId))
                   ? 'bg-bg-secondary text-text-tertiary cursor-not-allowed'
                   : 'bg-brand text-white hover:bg-brand-hover active:scale-[0.99]',
             ].join(' ')}
