@@ -9,6 +9,15 @@
 import { supabase, toCamelCase } from '../lib/supabase'
 import { mpService } from './mpService'
 
+/**
+ * Qué decirle al médico después de "Cobrar". Si la receta coincide con el
+ * producto sólo en la droga (migración 260), el servidor no cobra: la farmacia
+ * confirma que la receta cubre el producto y ahí se cobra.
+ */
+export const mensajeDeCobro = r => r?.pendienteFarmacia
+  ? 'Listo. La farmacia confirma que tu receta cubre el producto y ahí se cobra.'
+  : 'Cobrado. El pedido ya está en la farmacia.'
+
 export const pedidosDeRecetaService = {
   /** Lo vivo: nuevos (nadie los tomó) y los que tomé yo. */
   async listar() {

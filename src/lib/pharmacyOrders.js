@@ -68,6 +68,8 @@ export const claseDePago = (estado) => PAYMENT_CLASS[estado] ?? PAYMENT_CLASS.no
  *
  *   esperando_medico   → reservado; un médico de Healthier tiene que hacer la receta
  *   farmacia_revisando → reservado; la farmacia tiene que aprobar la receta subida
+ *   farmacia_confirma  → reservado; la receta del médico coincide en la droga
+ *                        pero no exacto: la farmacia confirma que cubre el producto (260)
  *   cobrado            → la receta quedó resuelta y se cobró
  *   liberado           → no correspondía (o venció): se liberó la reserva
  *
@@ -80,6 +82,7 @@ export function faseDeReceta(order) {
   if (!conVia && !order.recetaEstado && order.paymentStatus !== 'autorizado') return null
   if (order.status === 'cancelado') return order.recetaEstado === 'rechazada' ? 'liberado' : null
   if (order.paymentStatus === 'autorizado') {
+    if (order.recetaEstado === 'farmacia_confirma') return 'farmacia_confirma'
     const faltaMedico = items.some(it => it.recetaVia === 'solicitar')
     return faltaMedico ? 'esperando_medico' : 'farmacia_revisando'
   }
@@ -91,6 +94,7 @@ export function faseDeReceta(order) {
 export const FASE_RECETA_LABEL = {
   esperando_medico: 'Esperando receta del médico',
   farmacia_revisando: 'Receta subida: revisar',
+  farmacia_confirma: 'Confirmar receta',
   cobrado: 'Receta resuelta',
   liberado: 'Liberado, no se cobró',
 }
@@ -98,6 +102,7 @@ export const FASE_RECETA_LABEL = {
 export const FASE_RECETA_CLASS = {
   esperando_medico: 'bg-receta-nivel text-brand-tertiary-hover',
   farmacia_revisando: 'bg-amber-50 text-amber-700',
+  farmacia_confirma: 'bg-amber-50 text-amber-700',
   cobrado: 'bg-emerald-50 text-emerald-600',
   liberado: 'bg-gray-100 text-gray-500',
 }
@@ -106,7 +111,7 @@ export const FASE_RECETA_CLASS = {
 export function estadoParaPaciente(order) {
   const fase = faseDeReceta(order)
   if (fase === 'esperando_medico') return { label: 'Esperando tu receta', hint: 'Reservado, no cobrado: un médico te va a llamar.' }
-  if (fase === 'farmacia_revisando') return { label: 'La farmacia revisa tu receta', hint: 'Reservado, no cobrado.' }
+  if (fase === 'farmacia_revisando' || fase === 'farmacia_confirma') return { label: 'La farmacia revisa tu receta', hint: 'Reservado, no cobrado.' }
   if (fase === 'liberado') return { label: 'No se te cobró nada', hint: 'Se liberó la reserva de tu tarjeta.' }
   return { label: STATUS_PATIENT_LABEL[order?.status], hint: STATUS_PATIENT_HINT[order?.status] }
 }

@@ -137,7 +137,7 @@ export default function PharmacyOrders({ profile }) {
                           esté resuelta y cobrada. La subida la revisa la
                           farmacia en el detalle; la del médico, se espera. */}
                       {o.paymentStatus === 'autorizado' ? (
-                        fase === 'farmacia_revisando' ? (
+                        (fase === 'farmacia_revisando' || fase === 'farmacia_confirma') ? (
                           <button
                             className="btn-secondary text-xs px-2.5 py-1.5"
                             onClick={e => { e.stopPropagation(); navigate(`/farmacia/pedidos/${o.id}`) }}

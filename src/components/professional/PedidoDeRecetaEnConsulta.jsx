@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Prescription, CircleNotch } from '@phosphor-icons/react'
-import { pedidosDeRecetaService } from '../../services/pedidosDeRecetaService'
+import { pedidosDeRecetaService, mensajeDeCobro } from '../../services/pedidosDeRecetaService'
 import { usePolling } from '../../hooks/usePolling'
 import { toast } from '../Toast'
 import NoCorrespondeSheet from './NoCorrespondeSheet'
@@ -28,8 +28,8 @@ export default function PedidoDeRecetaEnConsulta({ consultationId }) {
   const cobrar = async () => {
     setCobrando(true)
     try {
-      await pedidosDeRecetaService.cobrar(pedido.orderId)
-      toast.success('Cobrado. El pedido ya está en la farmacia.')
+      const r = await pedidosDeRecetaService.cobrar(pedido.orderId)
+      toast.success(mensajeDeCobro(r))
       navigate('/profesional/pedidos-receta')
     } catch (err) {
       toast.error(err?.message || 'No pudimos cobrar el pedido')

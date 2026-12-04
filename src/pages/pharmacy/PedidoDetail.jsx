@@ -7,6 +7,7 @@ import { formatARS, formatDate } from '../../lib/format'
 import { STATUS_LABEL, NEXT_STATUS, etiquetaDePago, claseDePago, faseDeReceta, FASE_RECETA_LABEL, FASE_RECETA_CLASS } from '../../lib/pharmacyOrders'
 import { mpService } from '../../services/mpService'
 import RecetaSubidaRevision from '../../components/pharmacy/RecetaSubidaRevision'
+import RecetaCoberturaRevision from '../../components/pharmacy/RecetaCoberturaRevision'
 
 export default function PharmacyOrderDetail({ profile }) {
   const { id } = useParams()
@@ -149,6 +150,14 @@ export default function PharmacyOrderDetail({ profile }) {
           </p>
         </div>
       )}
+
+      {(order.items ?? []).some(it => it.recetaCobertura === 'a_confirmar') && <RecetaCoberturaRevision
+        key={`${order.id}-${order.recetaEstado}`}
+        orderId={order.id}
+        puedeResolver={canEdit && reservado}
+        pendiente={reservado && fase === 'farmacia_confirma'}
+        onResuelto={() => setTimeout(cargar, 2500)}
+      />}
 
       {(order.items ?? []).some(it => it.recetaVia === 'subida') && <RecetaSubidaRevision
         orderId={order.id}
