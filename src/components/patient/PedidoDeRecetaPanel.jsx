@@ -35,6 +35,13 @@ export default function PedidoDeRecetaPanel({ order, codigo, telefono, onVolver 
       eyebrow: 'Reservado, no cobrado',
       paso: 1,
     },
+    farmacia_confirma: {
+      tono: 'lavanda',
+      titulo: 'La farmacia está revisando tu receta',
+      bajada: 'Confirma que tu receta cubre el producto. Te avisamos apenas esté.',
+      eyebrow: 'Reservado, no cobrado',
+      paso: 1,
+    },
     cobrado: {
       tono: 'verde',
       titulo: order.status === 'enviado' ? 'Tu pedido está en camino'

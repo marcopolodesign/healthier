@@ -385,5 +385,25 @@ export const medicationOrdersService = {
     return data
   },
 
+  /** Farmacia: items cuya receta coincide sólo en la droga, con la receta al lado (migración 260). */
+  async getCoberturasAConfirmar(orderId) {
+    const { data, error } = await supabase.rpc('farmacia_coberturas_a_confirmar', { p_order: orderId })
+    if (error) throw error
+    return toCamelCase(data ?? [])
+  },
+
+  /**
+   * Farmacia: confirma que la receta cubre el producto (cobra) o lo rechaza
+   * (libera y cancela). Lo decide la base. Devuelve `{ estado }`:
+   * 'confirmada_cobrando' | 'rechazada'.
+   */
+  async confirmarCoberturaReceta(orderId, confirmar, motivo = null) {
+    const { data, error } = await supabase.rpc('farmacia_confirmar_cobertura_receta', {
+      p_order: orderId, p_confirmar: confirmar, p_motivo: motivo,
+    })
+    if (error) throw error
+    return data
+  },
+
   PHARMACY_ID,
 }

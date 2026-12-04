@@ -640,6 +640,19 @@ async function cobrarPedidoDeFarmacia(supabase: SupabaseClient, orderId: string)
     console.error("mp-capture (farmacia): validación error:", (valErr ?? val2Err)?.message);
     return { status: 503, data: null, error: "No pudimos validar las recetas del pedido. Probá de nuevo." };
   }
+  // 260: la receta coincide en la droga pero no exacto → la confirma la
+  // farmacia (`farmacia_confirmar_cobertura_receta`). No es un error: el pedido
+  // quedó en 'farmacia_confirma' y no se cobra hasta que confirme.
+  const pendientes = (sinResolver ?? []) as Array<{ motivo: string }>;
+  if ((faltan as number) === 0 && (sinReceta ?? []).length === 0 && pendientes.length > 0
+      && pendientes.every((p) => p.motivo === "farmacia_confirma")) {
+    return {
+      status: 202,
+      code: "RECETA_A_CONFIRMAR_FARMACIA",
+      data: { captured: false, pendienteFarmacia: true },
+      error: null,
+    };
+  }
   if ((faltan as number) > 0 || (sinResolver ?? []).length > 0 || (sinReceta ?? []).length > 0) {
     return {
       status: 422,
@@ -850,9 +863,11 @@ async function sweepFarmacia(supabase: SupabaseClient) {
       // 1. Lo que ya tiene la receta resuelta se cobra (reintento de un cobro que
       //    se perdió: la aprobación de la farmacia o el botón del médico llaman a
       //    mp-capture una sola vez). Sin receta resuelta contesta 422 sin tocar MP.
-      if (row.receta_estado !== "rechazada") {
+      //    Lo que espera que la farmacia confirme la receta (260) NO se toca:
+      //    lo cobra su confirmación, no el barrido.
+      if (row.receta_estado !== "rechazada" && row.receta_estado !== "farmacia_confirma") {
         const c = await cobrarPedidoDeFarmacia(supabase, row.id);
-        if (!c.error) { out.captured++; continue; }
+        if (!c.error && c.status === 200) { out.captured++; continue; }
         if (c.status !== 422) console.error(`mp-capture: sweep farmacia cobro ${row.id} falló:`, c.error);
       }
       // 2. Rechazado, o vencido sin resolver → se libera.

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Phone, Prescription, CircleNotch } from '@phosphor-icons/react'
-import { pedidosDeRecetaService } from '../../services/pedidosDeRecetaService'
+import { pedidosDeRecetaService, mensajeDeCobro } from '../../services/pedidosDeRecetaService'
 import { usePolling } from '../../hooks/usePolling'
 import { toast } from '../../components/Toast'
 import { formatARS } from '../../lib/format'
@@ -89,8 +89,8 @@ export default function PedidosDeReceta() {
   const cobrar = async p => {
     setOcupado(p.orderId)
     try {
-      await pedidosDeRecetaService.cobrar(p.orderId)
-      toast.success('Cobrado. El pedido ya está en la farmacia.')
+      const r = await pedidosDeRecetaService.cobrar(p.orderId)
+      toast.success(mensajeDeCobro(r))
       cargar()
     } catch (err) {
       toast.error(err?.message || 'No pudimos cobrar el pedido')
@@ -169,7 +169,9 @@ export default function PedidosDeReceta() {
           <p className={`text-[14px] ${p.recetaEstado === 'resuelta' ? 'text-brand-hover' : 'text-text-secondary'}`}>
             {p.recetaEstado === 'resuelta'
               ? `Enviado a la farmacia · ${formatARS(p.total)}`
-              : `No se recetó · ${p.motivo ?? ''}`}
+              : p.recetaEstado === 'farmacia_confirma'
+                ? 'La farmacia confirma que la receta cubre el producto'
+                : `No se recetó · ${p.motivo ?? ''}`}
           </p>
         )}
       </div>
