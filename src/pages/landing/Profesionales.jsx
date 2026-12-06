@@ -87,7 +87,7 @@ export default function LandingProfesionales() {
         <div className="relative max-w-4xl mx-auto text-center">
           <span className="text-sm text-[#C9E489] uppercase tracking-widest mb-6 block">Para profesionales de la salud</span>
           <AnimatedHeadline
-            text={versionB ? 'Atendé online y cobrá al instante' : 'Trabajá de donde quieras, cuando quieras'}
+            text={versionB ? 'Sumá tu consulta a Healthier' : 'Trabajá de donde quieras, cuando quieras'}
             className="text-4xl sm:text-6xl lg:text-7xl font-light text-white leading-[1.05] mb-6 drop-shadow-md"
           />
           <p className="text-white/80 text-lg max-w-xl mx-auto mb-10 leading-relaxed">
