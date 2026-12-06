@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   ArrowRight, ShieldCheck, Star, Calendar, Lightning, ClipboardText,
   CurrencyDollar, Users, DeviceMobile, Pill, Lock, FileText,
@@ -53,6 +53,8 @@ const STATS = [
 
 export default function LandingProfesionales() {
   useEffect(() => { captureUtms() }, [])
+  // Kontext (prueba A/B del título): `?kv=b` muestra la versión B (la pone el script de Kontext sólo a quien le toca).
+  const versionB = new URLSearchParams(useLocation().search).get('kv') === 'b'
 
   return (
     <div className="min-h-screen bg-white">
@@ -85,7 +87,7 @@ export default function LandingProfesionales() {
         <div className="relative max-w-4xl mx-auto text-center">
           <span className="text-sm text-[#C9E489] uppercase tracking-widest mb-6 block">Para profesionales de la salud</span>
           <AnimatedHeadline
-            text="Trabajá de donde quieras, cuando quieras"
+            text={versionB ? 'Atendé online y cobrá al instante' : 'Trabajá de donde quieras, cuando quieras'}
             className="text-4xl sm:text-6xl lg:text-7xl font-light text-white leading-[1.05] mb-6 drop-shadow-md"
           />
           <p className="text-white/80 text-lg max-w-xl mx-auto mb-10 leading-relaxed">
