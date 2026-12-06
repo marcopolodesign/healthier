@@ -67,6 +67,30 @@
     'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
     })(window,document,'script','dataLayer','GTM-TKJ3Q37Z');</script>
     <!-- End Google Tag Manager -->
+    <!-- Kontext (Marco Polo): mide las landings que reciben pauta y, cuando hay una prueba activa, reparte las versiones.
+         Sale SÓLO si el build define VITE_KONTEXT ('medicion' = sólo mide, no cambia nada; 'activo' = además reparte
+         versiones) y pone el script SÓLO en las landings con pauta (primera carga). Deja una cookie propia (_bcv) para que
+         cada visita vea siempre la misma versión. No toca formularios. El lead lo avisa src/lib/kontext.js al terminar el
+         onboarding o el legajo (desde cualquier ruta: por eso window.__kontext existe en todas). Sin la variable no carga nada.
+         VITE_KONTEXT_SRC sólo para probar en local contra un Kontext local. `npm run test:kontext` controla esto. -->
+    <script>
+      (function () {
+        var modo = '%VITE_KONTEXT%';
+        if (modo !== 'medicion' && modo !== 'activo') return;
+        var src = '%VITE_KONTEXT_SRC%';
+        if (!/^https?:\/\/[^\s'"<>]+\/bc\.js$/.test(src)) src = 'https://kontext-campaigns.vercel.app/bc.js';
+        window.__kontext = { api: src.replace(/\/[^\/]*$/, '') + '/api/a', sitio: 'healthier-web' };
+        var rutas = ['/', '/landing/profesionales'];
+        var ruta = location.pathname.replace(/\/+$/, '') || '/';
+        if (rutas.indexOf(ruta) < 0) return;
+        var s = document.createElement('script');
+        s.src = src;
+        s.setAttribute('data-sitio', 'healthier-web');
+        s.setAttribute('data-pagina', ruta);
+        if (modo === 'medicion') s.setAttribute('data-modo', 'medicion'); else s.setAttribute('data-version', '1');
+        document.head.appendChild(s);
+      })();
+    </script>
     <!-- Customer.io CDP — identify/track para email + WhatsApp.
          Ver src/utils/customerio.js: qué se manda y qué NO (datos de salud).
          🔴 SÓLO producción carga el snippet (pedido de Hyppo, 2026-11-11): staging,

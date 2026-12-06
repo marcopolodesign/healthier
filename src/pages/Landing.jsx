@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   ShieldCheck, Star, MagnifyingGlass, Calendar, Heart,
   ArrowRight, CaretRight, ArrowDown, Plus,
@@ -74,6 +74,9 @@ function AppCard() {
 
 export default function Landing() {
   useEffect(() => { captureUtms() }, [])
+  // Kontext (prueba A/B del título): `?kv=b` muestra la versión B. El parámetro lo pone el script de Kontext sólo a
+  // quien le toca la B cuando hay una prueba activa; sin él, la página de siempre. Cualquier otro valor se ignora.
+  const versionB = new URLSearchParams(useLocation().search).get('kv') === 'b'
 
   return (
     <div className="min-h-screen bg-white">
@@ -110,7 +113,9 @@ export default function Landing() {
       <section className="pt-10 pb-6 px-4 sm:px-6 rounded-t-3xl">
         <div className="max-w-7xl mx-auto">
           <h1 className="text-5xl sm:text-6xl lg:text-7xl font-light text-text-primary tracking-tight leading-[1.02] mb-10">
-            El cuidado que<br />siempre mereciste
+            {versionB
+              ? <>Médicos online.<br />Pagás sólo cuando lo usás</>
+              : <>El cuidado que<br />siempre mereciste</>}
           </h1>
 
           {/* Row 1 — two large cards */}

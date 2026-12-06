@@ -19,6 +19,7 @@ import EnvioFallidoSheet from '../../components/professional/EnvioFallidoSheet'
 import { LAWS } from '../../lib/laws'
 import { track } from '../../utils/analytics'
 import { dniValido, normalizarDni } from '../../lib/dni'
+import { avisarLeadKontext } from '../../lib/kontext'
 
 // De acá salieron **sólo las tarifas** — precio, modalidad, zona y dirección —
 // que ya se configuran en Configuración → Tarifas y Perfil, y que el
@@ -418,6 +419,7 @@ export default function Onboarding({ profile }) {
       await professionalService.upsert(profile.id, payload)
 
       track('sign_up_complete', { flow: 'profesional', profile_completed: true })
+      avisarLeadKontext(profile.id)
       setErrorEnvio(null)
       toast.success('¡Perfil enviado! Un administrador lo revisará pronto.')
       navigate('/profesional/dashboard')
@@ -442,7 +444,8 @@ export default function Onboarding({ profile }) {
   }
 
   return (
-    <div className="min-h-screen bg-bg-primary grid lg:grid-cols-2">
+    // data-kx: marca para Kontext (la cuenta ya se creó: llegó al legajo). No cambia nada visible.
+    <div className="min-h-screen bg-bg-primary grid lg:grid-cols-2" data-kx="registro-ok">
       {/* Left — form wizard */}
       <div className="py-10 px-4 overflow-y-auto">
       <div className="max-w-lg mx-auto">

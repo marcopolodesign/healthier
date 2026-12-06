@@ -15,6 +15,7 @@ import { PASOS_PACIENTE, CONSENT_VERSION, completitudPaciente, onboardingBloquea
 import { authService } from '../../services/authService'
 import { nombreDePila } from '../../lib/format'
 import { track } from '../../utils/analytics'
+import { avisarLeadKontext } from '../../lib/kontext'
 import { referralService } from '../../services/referralService'
 
 /**
@@ -182,6 +183,7 @@ export default function PatientOnboarding({ profile, onProfileUpdate }) {
   const terminar = async (perfil) => {
     await guardar({ onboardingCompletadoAt: new Date().toISOString() })
     track('sign_up_complete', { flow: 'paciente', profile_completed: completitudPaciente(perfil).obligatoriosCompletos })
+    avisarLeadKontext((perfil ?? profile)?.id)
     // Quien llegó por el link de un profesional termina en la ficha de ESE
     // profesional, no buscando de nuevo entre todos.
     const destino = await referralService.destinoDelReferido(perfil ?? profile)
@@ -301,7 +303,8 @@ export default function PatientOnboarding({ profile, onProfileUpdate }) {
   }
 
   return (
-    <div className="min-h-screen bg-bg-primary grid lg:grid-cols-2">
+    // data-kx: marca para Kontext (la cuenta ya se creó: llegó al onboarding). No cambia nada visible.
+    <div className="min-h-screen bg-bg-primary grid lg:grid-cols-2" data-kx="registro-ok">
       {/* Izquierda — el paso */}
       <div className="py-10 px-4 overflow-y-auto">
         <div className="max-w-lg mx-auto">
