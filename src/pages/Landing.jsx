@@ -114,7 +114,7 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto">
           <h1 className="text-5xl sm:text-6xl lg:text-7xl font-light text-text-primary tracking-tight leading-[1.02] mb-10">
             {versionB
-              ? <>Médicos online.<br />Pagás sólo cuando lo usás</>
+              ? <>Tu médico,<br />estés donde estés</>
               : <>El cuidado que<br />siempre mereciste</>}
           </h1>
 
