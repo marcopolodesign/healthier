@@ -1,7 +1,7 @@
 /**
  * Kontext (Marco Polo) — aviso de lead.
  *
- * Kontext mide las landings con pauta (`/` y `/landing/profesionales`; el cargador está en index.html y sólo
+ * Kontext mide las landings con pauta (`/`, `/landing/profesionales` y `/landing/pediatria`; el cargador está en index.html y sólo
  * existe si el build define VITE_KONTEXT). El lead de Healthier no es "mandó un formulario" sino "terminó su
  * alta" (paciente: terminó el onboarding; profesional: mandó el legajo), y eso pasa en otra ruta, muchas veces
  * después de recargar o de volver de Google. Por eso la página avisa acá, al terminar.

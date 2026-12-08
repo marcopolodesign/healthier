@@ -1,7 +1,7 @@
 // Control de Kontext (Marco Polo) en la web: `npm run test:kontext`.
 //
 //  - El cargador de index.html NO hace nada sin VITE_KONTEXT ('medicion' | 'activo'), y con la variable pone bc.js
-//    SÓLO en las landings con pauta (`/` y `/landing/profesionales`), con data-modo="medicion" o data-version="1".
+//    SÓLO en las landings con pauta (`/`, `/landing/profesionales` y `/landing/pediatria`), con data-modo="medicion" o data-version="1".
 //  - window.__kontext existe en todas las rutas (el lead se avisa desde el onboarding) y apunta al mismo host que bc.js.
 //  - src/lib/kontext.js manda SÓLO sitio, vid y el id de la cuenta (nunca nombre, email, teléfono ni datos clínicos), y
 //    sin la cookie de Kontext no manda nada.
@@ -38,7 +38,7 @@ test('sin VITE_KONTEXT no carga nada (el %…% sin reemplazar tampoco)', () => {
 })
 
 test('con la variable: bc.js sólo en las dos landings con pauta, con el modo correcto', () => {
-  for (const ruta of ['/', '/landing/profesionales', '/landing/profesionales/']) {
+  for (const ruta of ['/', '/landing/profesionales', '/landing/profesionales/', '/landing/pediatria', '/landing/pediatria/']) {
     const m = correr({ modo: 'medicion', ruta })
     assert.equal(m.puestos.length, 1, ruta)
     assert.equal(m.puestos[0].src, 'https://kontext-campaigns.vercel.app/bc.js')
@@ -47,7 +47,7 @@ test('con la variable: bc.js sólo en las dos landings con pauta, con el modo co
     assert.equal(a.puestos[0].attrs['data-version'], '1')
     assert.equal(a.puestos[0].attrs['data-modo'], undefined)
   }
-  for (const ruta of ['/registro', '/paciente/onboarding', '/landing/pediatria', '/login']) {
+  for (const ruta of ['/registro', '/paciente/onboarding', '/landing/clinica', '/login']) {
     const r = correr({ modo: 'medicion', ruta })
     assert.equal(r.puestos.length, 0, ruta)
     assert.deepEqual({ ...r.kontext }, { api: 'https://kontext-campaigns.vercel.app/api/a', sitio: 'healthier-web' })   // el aviso de lead anda en todas
