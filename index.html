@@ -69,7 +69,7 @@
     <!-- End Google Tag Manager -->
     <!-- Kontext (Marco Polo): mide las landings que reciben pauta y, cuando hay una prueba activa, reparte las versiones.
          Sale SÓLO si el build define VITE_KONTEXT ('medicion' = sólo mide, no cambia nada; 'activo' = además reparte
-         versiones) y pone el script SÓLO en las landings con pauta (primera carga). Deja una cookie propia (_bcv) para que
+         versiones) y pone el script SÓLO en las landings con pauta (/, /landing/profesionales, /landing/pediatria) (primera carga). Deja una cookie propia (_bcv) para que
          cada visita vea siempre la misma versión. No toca formularios. El lead lo avisa src/lib/kontext.js al terminar el
          onboarding o el legajo (desde cualquier ruta: por eso window.__kontext existe en todas). Sin la variable no carga nada.
          VITE_KONTEXT_SRC sólo para probar en local contra un Kontext local. `npm run test:kontext` controla esto. -->
@@ -80,7 +80,7 @@
         var src = '%VITE_KONTEXT_SRC%';
         if (!/^https?:\/\/[^\s'"<>]+\/bc\.js$/.test(src)) src = 'https://kontext-campaigns.vercel.app/bc.js';
         window.__kontext = { api: src.replace(/\/[^\/]*$/, '') + '/api/a', sitio: 'healthier-web' };
-        var rutas = ['/', '/landing/profesionales'];
+        var rutas = ['/', '/landing/profesionales', '/landing/pediatria'];
         var ruta = location.pathname.replace(/\/+$/, '') || '/';
         if (rutas.indexOf(ruta) < 0) return;
         var s = document.createElement('script');
