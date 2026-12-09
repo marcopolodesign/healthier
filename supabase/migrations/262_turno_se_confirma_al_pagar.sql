@@ -204,9 +204,11 @@ begin
 
   -- Migración 262: este pago es el que la convierte en reserva → ya sale
   -- "Nueva consulta reservada"; no se duplica.
+  -- Mismo criterio que `avisar_reserva_al_pagar` (incluye el reintento
+  -- `rejected` → `paid`).
   if not coalesce(new.is_on_demand, false)
+     and new.emergency_id is null and new.medication_order_id is null
      and old.status = 'pending'
-     and old.payment_status = 'pending_payment'
      and old.pro_avisado_nueva_at is null then
     update public.consultations set pro_avisado_pago_at = now() where id = new.id;
     return new;

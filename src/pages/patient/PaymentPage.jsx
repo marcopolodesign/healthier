@@ -49,7 +49,6 @@ export default function PaymentPage({ profile }) {
   const [selectedCardId, setSelectedCardId] = useState(null)
   const [paying, setPaying]                 = useState(false)
   const [paid, setPaid]                     = useState(false)
-  const [advancingDemo, setAdvancingDemo]   = useState(false)
   const [publicKey, setPublicKey]           = useState(null)
   const [configLoading, setConfigLoading]   = useState(true)
   const [consultationId, setConsultationId] = useState(null)
@@ -178,36 +177,6 @@ export default function PaymentPage({ profile }) {
     }
   }
 
-  const handleDemoAdvance = async () => {
-    if (advancingDemo) return
-    if (!profile?.id || !professionalId) {
-      toast.error('Faltan datos para continuar')
-      return
-    }
-    setAdvancingDemo(true)
-    try {
-      const created = await consultationsService.create({
-        patientId:      pacienteId,
-        professionalId,
-        vertical:       verticalId,
-        modality:       modalidadParaBase(modality),
-        status:         'confirmed',
-        paymentStatus:  'demo',
-        priceAtBooking: price ?? null,
-        scheduledAt:    scheduledAt ?? new Date().toISOString(),
-        petId:          petId ?? null,
-        petName:        petName ?? null,
-        petSpecies:     petSpecies ?? null,
-        derivacionId:   derivacionId ?? null,
-      })
-      navigate(`/paciente/turno-confirmado/${created.id}`)
-    } catch (err) {
-      toast.error(err?.message || 'Error al confirmar el turno')
-    } finally {
-      setAdvancingDemo(false)
-    }
-  }
-
   // Triggered by the page's own "Confirmar y Pagar" button — covers the
   // demo bypass, a fully-credits payment, and a previously-saved card
   // (which needs CVV re-tokenization via the SavedCardSelector ref).
@@ -233,8 +202,10 @@ export default function PaymentPage({ profile }) {
       return
     }
 
+    // Sin la configuración del medio de pago no se crea nada (la base ya no
+    // acepta un turno confirmado sin pagar, migración 262).
     if (isDemoMode) {
-      await handleDemoAdvance()
+      toast.error('No pudimos conectar con el medio de pago. Intentá de nuevo en unos minutos.')
       return
     }
 
