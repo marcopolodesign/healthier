@@ -127,6 +127,7 @@ test('un turno sin pagar no avisa ni se confirma (migración 262)', { skip: !TOK
         r := r || 'e_status=' || st || ';e_marcas=' || (m is not null and p is not null)::text || ';';
         select ${encolados('reserva')} into n;  r := r || 'e_mail=' || n || ';';
         select ${encolados('pro-consulta-nueva')} into n;  r := r || 'e_push=' || n || ';';
+        select ${encolados('pro-pago-recibido')} into n;  r := r || 'e_pago=' || n || ';';
 
         raise exception 'RESULTADO|%', r;
       end
@@ -153,5 +154,7 @@ test('un turno sin pagar no avisa ni se confirma (migración 262)', { skip: !TOK
   assert.equal(r.e_status, 'confirmed', '(e) el pago confirma el turno')
   assert.equal(r.e_marcas, 'true', '(e) al pagarse salen el mail de reserva y el push al profesional')
   assert.ok(Number(r.e_mail) >= 1, '(e) se encola el mail de reserva al pagarse')
-  assert.ok(Number(r.e_push) >= 1, '(e) se encola el push al profesional al pagarse')
+  assert.equal(Number(r.e_mail), 1, '(e) se encola UN mail de reserva al pagarse')
+  assert.equal(Number(r.e_push), 1, '(e) se encola UN push "Nueva consulta" al pagarse')
+  assert.equal(Number(r.e_pago), 0, '(e) no se duplica con "Te pagaron la consulta"')
 })
