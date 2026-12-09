@@ -431,7 +431,10 @@ function ProfessionalDrawer({ pro, duplicados = [], generalRate, onClose, onUpda
   // sin esperar a que `loadDetail()` vuelva a pegarle a la base.
   const [avatarOverride, setAvatarOverride] = useState(null)
 
+  const idActual = useRef(null)
   const loadDetail = useCallback(async () => {
+    setIntentosMp([])
+    idActual.current = null
     setLoading(true)
     const [{ data, error }, historyRows] = await Promise.all([
       supabase
@@ -447,11 +450,15 @@ function ProfessionalDrawer({ pro, duplicados = [], generalRate, onClose, onUpda
 
     if (!error && data) {
       setDetail(data)
+      idActual.current = data.profile?.id ?? null
       if (data.profile?.id) {
         // payments.professional_id es profiles.id, no professional_profiles.id
         // (que es `pro.id`) — por eso va con el id anidado.
         paymentsService.getSettlementPlazo(data.profile.id).then(({ data: plazo }) => setSettlementPlazo(plazo))
-        mpService.getIntentosConexion({ professionalId: data.profile.id, dias: 90, limite: 10 }).then(({ data: filas }) => setIntentosMp(filas))
+        const idPedido = data.profile.id
+        mpService.getIntentosConexion({ professionalId: idPedido, dias: 90, limite: 10 })
+          // Si mientras tanto se abrió otro profesional, la respuesta vieja se descarta.
+          .then(({ data: filas }) => { if (idActual.current === idPedido) setIntentosMp(filas) })
       }
       setDni(data.profile?.dni ?? '')
       setLicenseType(data.license_type ?? 'MN')
