@@ -423,9 +423,19 @@ const EMPTY = {
   priority: 'routine',
 }
 
-function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professionalId, profProfile, cobertura, onSaved, onCancel }) {
-  const [form, setForm] = useState(EMPTY)
+/**
+ * `inicial` + `paso`: el formulario viene armado por "Preparar receta" (pedido de
+ * receta de farmacia). Todo se puede editar; el botón guarda y, en el último
+ * medicamento, emite (`onSaved` decide). Sin eso, es el formulario de siempre.
+ */
+function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professionalId, profProfile, cobertura, onSaved, onCancel, inicial = null, paso = null, emitiendo = false }) {
+  const [form, setForm] = useState(() => (inicial ? { ...EMPTY, ...inicial } : EMPTY))
   const [saving, setSaving] = useState(false)
+  const botonRef = useRef(null)
+  // Preparada: se lleva la pantalla hasta el botón, con el formulario arriba.
+  useEffect(() => {
+    if (inicial) botonRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [inicial])
 
   function set(key, val) { setForm(p => ({ ...p, [key]: val })) }
 
@@ -484,7 +494,7 @@ function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professi
       // Asiento de auditoría explícito: `createPrescriptionMedication` es un
       // insert plano y no lo asienta solo (Ley 26.529 Art. 14 / Ley 25.326 Art. 9).
       logClinicalAccess({ resourceType: 'medication', resourceId: data.id, patientId, action: 'create' })
-      toast.success('Medicación registrada — todavía falta emitir la receta')
+      if (!paso) toast.success('Medicación registrada — todavía falta emitir la receta')
       onSaved(data)
     } catch (err) {
       // El error real (ej. "Falta tu matrícula en el perfil…"), no uno genérico.
@@ -496,7 +506,16 @@ function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professi
 
   return (
     <div className="mt-4 pt-4 border-t border-border-default space-y-4">
-      <p className="text-sm font-semibold text-text-primary">Nueva prescripción</p>
+      <p className="text-sm font-semibold text-text-primary">
+        {paso ? `Receta del pedido de farmacia${paso.total > 1 ? ` · ${paso.actual} de ${paso.total}` : ''}` : 'Nueva prescripción'}
+      </p>
+      {paso && (
+        <p className="text-sm text-text-secondary -mt-2">
+          {form.catalogo
+            ? 'Medicamento, presentación y cantidad tomados del pedido. Revisá y cambiá lo que haga falta antes de emitir.'
+            : 'Elegí la presentación de la lista del vademécum. El resto ya está cargado con los datos del pedido.'}
+        </p>
+      )}
 
       {/* Medicamento + concentración */}
       <div className="grid grid-cols-2 gap-2">
@@ -637,14 +656,14 @@ function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professi
       </div>
 
       {/* RCTA notice */}
-      <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-700">
+      {!paso && <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-700">
         <Warning className="h-4 w-4 shrink-0 mt-0.5" />
         <span>
           Guardar deja la medicación en la historia clínica, <strong>no le entrega nada al
           paciente</strong>. Para eso apretá <strong>"Emitir receta"</strong> abajo, que genera la
           receta electrónica firmada.
         </span>
-      </div>
+      </div>}
 
       {/* Buttons */}
       <div className="flex gap-2">
@@ -652,11 +671,15 @@ function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professi
           className="btn-secondary flex-1 py-2 flex items-center justify-center gap-1">
           <X className="h-4 w-4" /> Cancelar
         </button>
-        <button type="button" onClick={handleSave} disabled={saving}
+        <button ref={botonRef} type="button" onClick={handleSave} disabled={saving || emitiendo}
           className="btn-primary flex-1 py-2 flex items-center justify-center gap-1">
-          {saving
-            ? <><CircleNotch className="h-4 w-4 animate-spin" /> Guardando…</>
-            : <><Check className="h-4 w-4" /> Guardar medicación</>}
+          {saving || emitiendo
+            ? <><CircleNotch className="h-4 w-4 animate-spin" /> {emitiendo ? 'Emitiendo…' : 'Guardando…'}</>
+            : !paso
+              ? <><Check className="h-4 w-4" /> Guardar medicación</>
+              : paso.actual < paso.total
+                ? <><Check className="h-4 w-4" /> Guardar y seguir</>
+                : <><ArrowSquareOut className="h-4 w-4" /> Emitir receta</>}
         </button>
       </div>
     </div>
@@ -673,7 +696,7 @@ function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professi
  *   `cobertura` es opcional: con ella, Innovamed además informa si cada
  *   medicamento tiene cobertura para ESE paciente.
  */
-export default function PrescriptionCreator({ patientId, encounterId, ensureEncounter, professionalId, cobertura, profile, profProfile, paciente, consultationId, onIssued, onDatosActualizados, bloqueada = false }) {
+export default function PrescriptionCreator({ patientId, encounterId, ensureEncounter, professionalId, cobertura, profile, profProfile, paciente, consultationId, onIssued, onDatosActualizados, bloqueada = false, preparada = null }) {
   const [prescriptions, setPrescriptions] = useState([])
   const [loading, setLoading] = useState(true)
   const [addOpen, setAddOpen] = useState(false)
@@ -770,6 +793,61 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
       setAddOpen(true)
     }
   }, [loading, congelada, prescriptions.length])
+
+  // ── "Preparar receta" (pedido de farmacia, Mateo 2026-12-09) ──────────────
+  // `cola`: los formularios armados que faltan revisar, uno por producto.
+  // `listos`: lo ya guardado de esta preparación. Con el último se emite todo
+  // junto (una receta), pero sólo cuando el médico toca "Emitir receta".
+  const [cola, setCola] = useState([])
+  const [listos, setListos] = useState([])
+  const [pasoTotal, setPasoTotal] = useState(0)
+  const [formKey, setFormKey] = useState(0)
+  const [emitirAlCargar, setEmitirAlCargar] = useState(null)
+  useEffect(() => {
+    if (!preparada || congelada) return
+    // Lo que ya está en esta consulta (mismo código del vademécum) no se repite.
+    const yaEsta = r => r.catalogo && prescriptions.some(rx =>
+      rx.status === 'active' && rx.rcta_status !== 'anulada' && String(rx.reg_no) === String(r.catalogo.regNo))
+    const nuevos = preparada.renglones.filter(r => !yaEsta(r))
+    if (!nuevos.length) {
+      toast.info('Esos medicamentos ya están en el Recetario de esta consulta.')
+      return
+    }
+    autoAbierto.current = true
+    setCola(nuevos.map(r => r.inicial))
+    setListos([])
+    setPasoTotal(nuevos.length)
+    setFormKey(k => k + 1)
+    setAddOpen(true)
+    // Sólo cuando llega una preparación nueva (cada toque del botón trae otro id).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preparada?.id])
+
+  function guardadoDePreparada(newRx) {
+    setPrescriptions(prev => [newRx, ...prev])
+    const ids = [...listos, newRx.id]
+    const resto = cola.slice(1)
+    if (resto.length) {
+      setCola(resto)
+      setListos(ids)
+      setFormKey(k => k + 1)
+      return
+    }
+    setCola([])
+    setListos([])
+    setAddOpen(false)
+    // Se emite cuando las filas nuevas ya están en la lista (no con el estado viejo).
+    setEmitirAlCargar(ids)
+  }
+
+  useEffect(() => {
+    if (!emitirAlCargar) return
+    if (!emitirAlCargar.every(id => prescriptions.some(rx => rx.id === id))) return
+    const ids = emitirAlCargar
+    setEmitirAlCargar(null)
+    pedirEmitir(ids)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emitirAlCargar, prescriptions])
 
   // Todo lo emitible arranca marcado: recetar un solo medicamento tiene que
   // seguir siendo un clic, y desmarcar es más fácil que marcar.
@@ -1128,6 +1206,10 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
 
       {addOpen && !congelada ? (
         <AddPrescriptionForm
+          key={formKey}
+          inicial={cola[0] ?? null}
+          paso={cola.length ? { actual: pasoTotal - cola.length + 1, total: pasoTotal } : null}
+          emitiendo={cola.length > 0 && cargandoFirma}
           patientId={patientId}
           encounterId={encounterId}
           ensureEncounter={ensureEncounter}
@@ -1135,10 +1217,11 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
           profProfile={profProfile}
           cobertura={cobertura}
           onSaved={newRx => {
+            if (cola.length) { guardadoDePreparada(newRx); return }
             setPrescriptions(prev => [newRx, ...prev])
             setAddOpen(false)
           }}
-          onCancel={() => setAddOpen(false)}
+          onCancel={() => { setAddOpen(false); setCola([]); setListos([]) }}
         />
       ) : (
         !loading && !congelada && (

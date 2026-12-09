@@ -8,6 +8,12 @@
  */
 import { supabase, toCamelCase } from '../lib/supabase'
 import { mpService } from './mpService'
+import { rctaService } from './rctaService'
+import { capitalizarNombreCatalogo } from '../lib/format'
+import {
+  elegirDelVademecum, busquedasPara, concentracionDelVademecum,
+  cantidadEnEnvases, INDICACION_POR_DEFECTO,
+} from '../lib/prepararReceta'
 
 /**
  * Qué decirle al médico después de "Cobrar". Si la receta coincide con el
@@ -51,6 +57,56 @@ export const pedidosDeRecetaService = {
     const { data, error } = await mpService.capturarPedidoFarmacia(orderId)
     if (error) throw new Error(error)
     return data
+  },
+
+  /**
+   * "Preparar receta": busca cada producto del pedido en el vademécum y arma
+   * lo que se prellena en el Recetario. No guarda ni emite nada — el médico
+   * revisa el formulario y toca "Emitir receta" (acto médico, siempre explícito).
+   *
+   * Devuelve un renglón por producto: `catalogo` con la fila elegida del
+   * vademécum, o `null` si no hubo una coincidencia única (entonces queda la
+   * búsqueda escrita para que el médico elija de la lista).
+   */
+  async prepararReceta(items) {
+    const pedidos = (items ?? []).filter(it => it.via === 'solicitar')
+    const nombres = [...new Set(pedidos.map(it => it.nombre))]
+    // La droga de cada producto (`medication_match`): es lo que mira el
+    // servidor para decidir si la receta lo cubre. El catálogo es público.
+    const { data: productos } = nombres.length
+      ? await supabase.from('pharmacy_products').select('name, medication_match').in('name', nombres)
+      : { data: [] }
+    const drogaDe = n => (productos ?? []).find(p => p.name === n && p.medication_match)?.medication_match ?? null
+
+    return Promise.all(pedidos.map(async it => {
+      const producto = { nombre: it.nombre, droga: drogaDe(it.nombre) }
+      const busquedas = busquedasPara(producto)
+      let candidatos = []
+      let eleccion = { elegido: null }
+      let error = null
+      for (const q of busquedas) {
+        candidatos = candidatos.concat(await rctaService.buscarMedicamentos(q).catch(e => { error = e; return [] }))
+        eleccion = elegirDelVademecum(producto, candidatos)
+        if (eleccion.seguro) break
+      }
+      // Si el vademécum no contestó, se dice eso: no es lo mismo que "no está".
+      if (!candidatos.length && error) throw error
+      const m = eleccion.elegido
+      const comun = { quantity: cantidadEnEnvases(it.cantidad), dosage: INDICACION_POR_DEFECTO }
+      return {
+        producto: it.nombre,
+        catalogo: m,
+        inicial: m
+          ? {
+              ...comun,
+              catalogo: m,
+              medicationName: capitalizarNombreCatalogo(m.nombreProducto),
+              presentation: m.presentacion ?? '',
+              concentration: concentracionDelVademecum(m),
+            }
+          : { ...comun, medicationName: capitalizarNombreCatalogo(busquedas[0] ?? it.nombre) },
+      }
+    }))
   },
 
   /** El pedido de receta asociado a una consulta (si la consulta salió de uno). */
