@@ -195,7 +195,7 @@ export default function PedidosDeReceta() {
     <div className="space-y-6 animate-fade-in pb-12">
       <div>
         <h1 className="page-title">Pedidos de receta</h1>
-        <p className="text-text-secondary mt-1">Pacientes que compraron un remedio con receta y esperan que los llames.</p>
+        <p className="text-text-secondary mt-1">Pacientes que compraron un remedio con receta y esperan la receta. Llamalos sólo si necesitás algún dato.</p>
       </div>
 
       <div className="flex gap-2 lg:hidden">

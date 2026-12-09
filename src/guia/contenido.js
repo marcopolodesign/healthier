@@ -650,7 +650,7 @@ const profesional = {
     },
     {
       id: 'pedidos-receta', titulo: 'Pedidos de receta', captura: 'pro-pedidos-receta', grupo: 'La consulta',
-      bajada: 'Si sos médico de Healthier, acá están los pacientes que compraron un remedio con receta y esperan que los llames. Te llega un aviso con cada pedido nuevo.',
+      bajada: 'Si sos médico de Healthier, acá están los pacientes que compraron un remedio con receta y esperan la receta. La videollamada no es necesaria: se llama al paciente sólo si falta algún dato. Te llega un aviso con cada pedido nuevo.',
       marcas: {
         1: 'Nuevos, Tuyos y Hoy: lo que espera, lo que tomaste y lo que resolviste.',
         2: 'El paciente, su teléfono y lo que compró. Llamalo o escribile por WhatsApp.',
