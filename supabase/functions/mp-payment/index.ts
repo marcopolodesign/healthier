@@ -968,6 +968,27 @@ Deno.serve(async (req) => {
       )
     }
 
+    // Un pago que MP todavía está revisando (o ya aprobó) frena un cobro nuevo:
+    // si el primero se aprueba después, se cobraría dos veces. Mismo criterio
+    // que `estado_de_pago_turno()` ('en_revision' / 'pagada').
+    {
+      const { data: pagoVivo } = await serviceSupabase
+        .from('payments')
+        .select('id, status')
+        .eq('consultation_id', consultationId)
+        .in('status', ['pending', 'approved', 'authorized'])
+        .limit(1)
+        .maybeSingle()
+      if (pagoVivo) {
+        return new Response(
+          JSON.stringify({ data: null, error: pagoVivo.status === 'pending'
+            ? 'Hay un pago de este turno en revisión. Te avisamos cuando se acredite.'
+            : 'Este turno ya está pago.' }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+    }
+
     // Un turno agendado se puede pagar después de reservado (migración 263,
     // `/paciente/pagar/:id`), pero no si ya está cancelado o si su horario ya
     // pasó: cobrar eso sería cobrar un turno que no va a ocurrir. "Vencido" =
@@ -1122,12 +1143,14 @@ Deno.serve(async (req) => {
     }
     const chargedAmount = round2(amount - creditsUsed)
 
-    // Find any prior pending/rejected payment attempt for this consultation to reuse the row.
+    // Reusa sólo un intento RECHAZADO. Uno `pending` (en revisión en MP) no se
+    // pisa nunca: si MP lo aprueba después, el webhook tiene que encontrarlo
+    // (y además ya frena el cobro más arriba).
     const { data: existingPayment } = await serviceSupabase
       .from('payments')
       .select('id')
       .eq('consultation_id', consultationId)
-      .in('status', ['pending', 'rejected'])
+      .eq('status', 'rejected')
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
@@ -1422,10 +1445,13 @@ Deno.serve(async (req) => {
         collector_id: account.mp_user_id,
       })
 
+      // Nunca baja un turno que otro intento ya dejó pago (dos pestañas, mail
+      // y push abiertos a la vez).
       await serviceSupabase
         .from('consultations')
         .update({ payment_status: 'rejected' })
         .eq('id', consultationId)
+        .not('payment_status', 'in', '(paid,exempt,in_process,refunded)')
 
       return new Response(
         JSON.stringify({
@@ -1500,10 +1526,19 @@ Deno.serve(async (req) => {
       Object.assign(consUpdate, confirmedPatch(consultation.status))
     }
 
-    const { error: updateConsErr } = await serviceSupabase
-      .from('consultations')
-      .update(consUpdate)
-      .eq('id', consultationId)
+    // Un resultado que no es pago (rechazo, en revisión) no pisa un turno que
+    // otro intento ya dejó pago.
+    const noEsPago = consultationStatus === 'rejected' || consultationStatus === 'pending_payment'
+    const { error: updateConsErr } = noEsPago
+      ? await serviceSupabase
+          .from('consultations')
+          .update(consUpdate)
+          .eq('id', consultationId)
+          .not('payment_status', 'in', '(paid,exempt,in_process,refunded)')
+      : await serviceSupabase
+          .from('consultations')
+          .update(consUpdate)
+          .eq('id', consultationId)
     if (updateConsErr) console.error('mp-payment: consultation update error:', updateConsErr.message)
 
     return new Response(

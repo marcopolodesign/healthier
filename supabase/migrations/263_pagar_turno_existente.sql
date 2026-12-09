@@ -52,6 +52,15 @@ as $$
     when c.payment_status in ('paid', 'exempt', 'in_process') then 'pagada'
     when c.status in ('cancelled', 'rejected', 'no_show', 'completed') then 'cancelada'
     when c.payment_status not in ('pending_payment', 'rejected') then 'cancelada'
+    -- El registro de pagos manda sobre la marca de la consulta: un cobro ya
+    -- aprobado/retenido no se repite, y uno que MP todavía revisa tampoco.
+    when exists (select 1 from public.payments p
+                 where p.consultation_id = c.id and p.status in ('approved', 'authorized')) then 'pagada'
+    when exists (select 1 from public.payments p
+                 where p.consultation_id = c.id and p.status = 'pending') then 'en_revision'
+    -- Sin precio no hay nada que cobrar (p. ej. el control que agenda el
+    -- profesional: nace `confirmed` / `pending_payment` sin precio).
+    when coalesce(c.price_at_booking, 0) <= 0 then 'sin_cargo'
     when c.scheduled_at is not null
          and c.scheduled_at < now() - interval '15 minutes' then 'vencida'
     else 'pagable'
@@ -133,6 +142,12 @@ begin
     raise exception 'Este turno está cancelado.' using errcode = 'check_violation', hint = 'turno_cancelado';
   elsif v_estado = 'vencida' then
     raise exception 'El horario de este turno ya pasó.' using errcode = 'check_violation', hint = 'turno_vencido';
+  elsif v_estado = 'en_revision' then
+    raise exception 'Hay un pago de este turno en revisión.' using errcode = 'check_violation', hint = 'turno_en_revision';
+  elsif v_estado = 'sin_cargo' then
+    raise exception 'Este turno no tiene un monto a cobrar.' using errcode = 'check_violation', hint = 'turno_sin_cargo';
+  elsif v_estado <> 'pagable' then
+    raise exception 'Este turno no se puede pagar.' using errcode = 'check_violation', hint = 'turno_no_pagable';
   end if;
 
   select count(*), max(created_at) into v_cant, v_ultimo
@@ -173,6 +188,63 @@ revoke all on function public.enviar_para_pagar(uuid) from public, anon;
 grant execute on function public.enviar_para_pagar(uuid) to authenticated;
 
 comment on function public.consulta_para_pagar(uuid) is
-  'Migración 263: datos y estado (pagable/pagada/cancelada/vencida) de un turno para la pantalla de pago de una consulta existente. Sólo el paciente o quien lo gestiona.';
+  'Migración 263: datos y estado (pagable/pagada/en_revision/sin_cargo/cancelada/vencida) de un turno para la pantalla de pago de una consulta existente. Sólo el paciente o quien lo gestiona.';
 comment on function public.enviar_para_pagar(uuid) is
   'Migración 263: el profesional le manda al paciente (o a quien pidió el turno) mail + push con el link de pago. Sólo su turno, sin pagar, no cancelado ni vencido; máx. 3 envíos, 10 min entre envíos.';
+
+-- ── Volver a "sin pagar" un turno pago no lo puede hacer un usuario ─────────
+-- Antes el profesional (y el paciente) podían escribir `pending_payment` desde
+-- cualquier valor, incluso `paid`: con "Enviar para pagar" eso permitía cobrar
+-- dos veces el mismo turno. Ahora `pending_payment` sólo vale al crear la
+-- consulta o si ya estaba sin pagar / rechazada. El resto, igual que en 254.
+create or replace function public.proteger_payment_status_consultations()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+begin
+  if auth.role() = 'service_role' or public.get_my_role() = 'super_admin' then
+    return new;
+  end if;
+
+  if coalesce(current_setting('healthier.receta_rpc', true), '') = '1'
+     and new.medication_order_id is not null and new.payment_status = 'exempt' then
+    return new;
+  end if;
+
+  -- Atención de una emergencia (migración 177).
+  if new.emergency_id is not null and new.payment_status = 'exempt' and exists (
+    select 1 from public.emergencies e
+    where e.id = new.emergency_id and e.professional_id = auth.uid()
+  ) then
+    return new;
+  end if;
+
+  -- La bonificación es de quien paga: para la consulta de un familiar cuenta
+  -- la del titular (migración 181).
+  if (new.patient_id = auth.uid() or public.es_titular_de(auth.uid(), new.patient_id))
+     and new.payment_status = 'exempt' then
+    if exists (select 1 from public.profiles where id = auth.uid() and payment_exempt = true) then
+      return new;
+    end if;
+    raise exception 'Esta cuenta no tiene la videollamada bonificada.'
+      using errcode = '42501';
+  end if;
+
+  if tg_op = 'UPDATE' and new.payment_status = 'pending_payment'
+     and old.payment_status not in ('pending_payment', 'rejected') then
+    raise exception 'Este turno ya tiene un pago registrado.'
+      using errcode = '42501';
+  end if;
+
+  if new.payment_status = 'pending_payment'
+     and (new.patient_id = auth.uid() or new.professional_id = auth.uid()
+          or public.es_titular_de(auth.uid(), new.patient_id)) then
+    return new;
+  end if;
+
+  raise exception 'No autorizado para modificar el estado de pago de esta consulta.'
+    using errcode = '42501';
+end;
+$function$;
