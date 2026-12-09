@@ -824,9 +824,12 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
       ? prescriptions.filter(rx => rx.status === 'active' && rx.rcta_status !== 'anulada'
           && String(rx.reg_no) === String(r.catalogo.regNo))
       : []
-    const emitido = r => filasDe(r).some(rx => rx.rcta_status === 'issued')
-    // Lo que ya está guardado pero sin emitir no se vuelve a cargar: se suma
-    // a la emisión final, así "Receta lista" cubre todo el pedido.
+    // Emitida, en curso (`pending`) o marcada para revisar: ya se mandó al
+    // servicio de recetas. No se recarga ni se vuelve a emitir (sería una
+    // segunda receta legal).
+    const emitido = r => filasDe(r).some(rx => rx.rcta_status === 'issued' || rx.rcta_status === 'pending' || aRevisar(rx))
+    // Lo guardado y nunca mandado no se vuelve a cargar: se suma a la emisión
+    // final, así "Receta lista" cubre todo el pedido.
     const pendientes = r => emitido(r) ? [] : filasDe(r).map(rx => rx.id)
     const aCargar = preparada.renglones.filter(r => !emitido(r) && !pendientes(r).length)
     const yaCargados = preparada.renglones.flatMap(pendientes)
@@ -867,7 +870,8 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
     if (!emitirAlCargar.every(id => prescriptions.some(rx => rx.id === id))) return
     const ids = emitirAlCargar
     setEmitirAlCargar(null)
-    pedirEmitir(ids)
+    // Una sola receta: la selección de posdatadas de la lista no aplica acá.
+    pedirEmitir(ids, { recetas: 1 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emitirAlCargar, prescriptions])
 
@@ -959,13 +963,14 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
    * Mientras `cargandoFirma` el botón está apagado, así que acá `tieneFirma`
    * ya es una respuesta y no un "todavía no sé".
    */
-  function pedirEmitir(medicationIds) {
+  function pedirEmitir(medicationIds, opciones = {}) {
     if (!medicationIds.length) return
-    if (!tieneFirma) { setEmisionEnEspera(medicationIds); return }
-    handleIssueRcta(medicationIds)
+    if (!tieneFirma) { setEmisionEnEspera({ ids: medicationIds, opciones }); return }
+    handleIssueRcta(medicationIds, opciones)
   }
 
-  async function handleIssueRcta(medicationIds) {
+  /** `opciones.recetas`: cuántas recetas (posdatadas); por defecto, lo elegido en la lista. */
+  async function handleIssueRcta(medicationIds, opciones = {}) {
     if (!medicationIds.length) return
     setIssuing(true)
     try {
@@ -975,7 +980,7 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
       const enPractica = esSimulado(encounterId)
       const cuerpo = enPractica
         ? { simulacion: true, medicamentos: prescriptions.filter(rx => medicationIds.includes(rx.id)) }
-        : { medicationIds, recetas: recetasAEmitir, ...(escenarioDeSimulacion() ? { simularLote: escenarioDeSimulacion() } : {}) }
+        : { medicationIds, recetas: opciones.recetas ?? recetasAEmitir, ...(escenarioDeSimulacion() ? { simularLote: escenarioDeSimulacion() } : {}) }
 
       const { data: { session } } = await supabase.auth.getSession()
       const res = await fetch(
@@ -1079,10 +1084,10 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
         userId={professionalId}
         onClose={() => setEmisionEnEspera(null)}
         onFirmada={() => {
-          const ids = emisionEnEspera
+          const espera = emisionEnEspera
           setEmisionEnEspera(null)
           marcarFirma(true)
-          if (ids?.length) handleIssueRcta(ids)
+          if (espera?.ids?.length) handleIssueRcta(espera.ids, espera.opciones)
         }}
       />
 

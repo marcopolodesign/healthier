@@ -47,14 +47,21 @@ export default function PedidoDeRecetaEnConsulta({ consultationId, onPreparar })
     setPreparando(true)
     try {
       const renglones = await pedidosDeRecetaService.prepararReceta(pedido.items)
-      if (!renglones.length) return
+      if (!renglones.length) {
+        toast.info('Este pedido no tiene medicamentos para recetar.')
+        return
+      }
+      // Más de 3 envases: ninguna receta lo cubre y el cobro no se habilitaría.
+      // No se prepara nada (una receta parcial dejaría el pedido sin cobrar).
+      const excedidos = renglones.filter(r => r.excede)
+      if (excedidos.length) {
+        toast.error(`${excedidos.map(r => `${r.producto}: ${r.excede} envases`).join(' · ')}. Una receta cubre hasta 3 envases por medicamento, así que este pedido no se puede resolver con una receta. Pedile al paciente que lo haga de nuevo con 3 o menos.`)
+        return
+      }
       onPreparar?.(renglones)
       const sinElegir = renglones.filter(r => !r.catalogo).map(r => r.producto)
       if (sinElegir.length) {
         toast.info(`No hay una coincidencia única en el vademécum para ${sinElegir.join(', ')}: elegí la presentación de la lista.`)
-      }
-      for (const r of renglones.filter(r => r.envasesPedidos)) {
-        toast.warning(`El pedido de ${r.producto} es de ${r.envasesPedidos} envases y una receta cubre hasta 3: quedó cargada con 3.`)
       }
     } catch (err) {
       toast.error(err?.message || 'No pudimos consultar el vademécum')
