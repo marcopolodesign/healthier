@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Prescription, CircleNotch } from '@phosphor-icons/react'
+import { Prescription, CircleNotch, MagicWand } from '@phosphor-icons/react'
 import { pedidosDeRecetaService, mensajeDeCobro } from '../../services/pedidosDeRecetaService'
 import { usePolling } from '../../hooks/usePolling'
 import { toast } from '../Toast'
@@ -11,12 +11,17 @@ import NoCorrespondeSheet from './NoCorrespondeSheet'
  * (migración 254): qué compró el paciente y los dos cierres — cobrar con la
  * receta emitida, o no recetar. Se refresca solo: apenas la receta sale del
  * Recetario de abajo, el botón de cobrar se habilita (lo dice el servidor).
+ *
+ * "Preparar receta" (Mateo, 2026-12-09): busca los productos en el vademécum y
+ * deja el Recetario armado (`onPreparar`). No emite: el médico revisa y toca
+ * "Emitir receta". No hace falta entrar a la videollamada.
  */
-export default function PedidoDeRecetaEnConsulta({ consultationId }) {
+export default function PedidoDeRecetaEnConsulta({ consultationId, onPreparar }) {
   const navigate = useNavigate()
   const [pedido, setPedido] = useState(null)
   const [cobrando, setCobrando] = useState(false)
   const [rechazando, setRechazando] = useState(null)
+  const [preparando, setPreparando] = useState(false)
 
   const cargar = useCallback(() => {
     pedidosDeRecetaService.deConsulta(consultationId).then(setPedido).catch(() => {})
@@ -38,6 +43,23 @@ export default function PedidoDeRecetaEnConsulta({ consultationId }) {
     }
   }
 
+  const preparar = async () => {
+    setPreparando(true)
+    try {
+      const renglones = await pedidosDeRecetaService.prepararReceta(pedido.items)
+      if (!renglones.length) return
+      onPreparar?.(renglones)
+      const sinElegir = renglones.filter(r => !r.catalogo).map(r => r.producto)
+      if (sinElegir.length) {
+        toast.info(`No hay una coincidencia única en el vademécum para ${sinElegir.join(', ')}: elegí la presentación de la lista.`)
+      }
+    } catch (err) {
+      toast.error(err?.message || 'No pudimos consultar el vademécum')
+    } finally {
+      setPreparando(false)
+    }
+  }
+
   return (
     <div className="rounded-2xl bg-receta-nivel p-5 flex flex-col gap-3">
       <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-brand-tertiary-hover">
@@ -51,12 +73,26 @@ export default function PedidoDeRecetaEnConsulta({ consultationId }) {
       <p className="text-[14px] text-text-secondary">
         {pedido.listaParaCobrar
           ? 'La receta ya está emitida. Cobrá y el pedido pasa a la farmacia.'
-          : 'Emití la receta de estos medicamentos en el Recetario de abajo. Después cobrás desde acá.'}
+          : 'Preparar receta deja el Recetario de abajo armado con estos medicamentos. Lo revisás, emitís y después cobrás desde acá.'}
       </p>
+      {!pedido.listaParaCobrar && onPreparar && (
+        <button
+          onClick={preparar}
+          disabled={preparando}
+          className="w-full py-3.5 rounded-full bg-brand hover:bg-brand-hover text-white text-[15px] font-medium flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          {preparando ? <CircleNotch className="w-4 h-4 animate-spin" /> : <MagicWand className="w-4 h-4" />}
+          {preparando ? 'Buscando en el vademécum…' : 'Preparar receta'}
+        </button>
+      )}
       <button
         onClick={cobrar}
         disabled={!pedido.listaParaCobrar || cobrando}
-        className="w-full py-3.5 rounded-full bg-brand hover:bg-brand-hover text-white text-[15px] font-medium flex items-center justify-center gap-2 disabled:opacity-40"
+        className={`w-full py-3.5 rounded-full text-[15px] font-medium flex items-center justify-center gap-2 disabled:opacity-40 ${
+          pedido.listaParaCobrar || !onPreparar
+            ? 'bg-brand hover:bg-brand-hover text-white'
+            : 'bg-white/70 text-text-primary'
+        }`}
       >
         {cobrando && <CircleNotch className="w-4 h-4 animate-spin" />} Receta lista: cobrar y enviar a la farmacia
       </button>
