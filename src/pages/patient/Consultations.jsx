@@ -657,6 +657,7 @@ export default function PatientConsultations({ profile }) {
             && ['pending_payment', 'rejected'].includes(t.paymentStatus)
             && ['pending', 'confirmed'].includes(t.status)
             && !t.isOnDemand
+            && Number(t.priceAtBooking) > 0
           const hasActions = debePago || isUpcomingActive || isInProgressVideo || isClosing || enRevision || puedeIrAlConsultorio || (view === 'past' && t.status === 'completed') || isRefundedCredit || isRefundPending || isRefundRejected
           return (
             <div key={t.id} className="bg-bg-secondary rounded-2xl border border-border-default overflow-hidden">
