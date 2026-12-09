@@ -12,6 +12,8 @@
 // B · Ibu Evanol 600 (médico a 390 px, como en la app): cubre exacto → se cobra.
 // C · 2 productos: "1 de 2" → "Guardar y seguir" → "Emitir receta" emite los dos juntos.
 // D · Más de 3 envases: "Preparar receta" no arma nada y explica por qué.
+// E · Consulta que ya tiene una receta (el médico emitió otra a mano): "Preparar
+//     receta" avisa y no abre nada.
 import { chromium } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -90,13 +92,13 @@ const tomarDelPaciente = page => page.locator('div.rounded-\\[20px\\]', { hasTex
   .getByRole('button', { name: 'Tomar' }).last()
 
 /**
- * Las recetas que emiten estas pruebas (Acemuk Día/Noche, Ibu Evanol 600) se
- * dan de baja: con una receta vigente la farmacia muestra "Agregar" en vez de
+ * Las recetas que emiten estas pruebas (las del médico de prueba a este
+ * paciente en las últimas horas) se dan de baja: con una receta vigente la farmacia muestra "Agregar" en vez de
  * "Pedir receta" y la corrida siguiente no puede pedir receta.
  */
 async function bajarRecetasDePrueba(pacienteId) {
   await admin.from('clinical_medications').update({ status: 'cancelled' })
-    .eq('patient_id', pacienteId).eq('status', 'active').in('reg_no', ['44683', '63201'])
+    .eq('patient_id', pacienteId).eq('professional_id', await idDe(MEDICO)).eq('status', 'active').gte('created_at', new Date(Date.now() - 6 * 3600e3).toISOString())
 }
 
 async function vaciarCarrito(pacienteId) {
@@ -311,7 +313,7 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /Receta lista: cobrar/.test(b.textContent) && !b.disabled), null, { timeout: 30000 })
     await foto(page, 'C-3-emitida')
     const { data: filas } = await admin.from('clinical_medications').select('reg_no, rcta_status, rcta_prescription_id')
-      .eq('patient_id', pacienteId).eq('status', 'active').gte('created_at', desdeC)
+      .eq('patient_id', pacienteId).eq('professional_id', await idDe(MEDICO)).eq('status', 'active').gte('created_at', desdeC)
     const deC = (filas ?? []).filter(f => ['44683', '63201'].includes(String(f.reg_no)))
     ok(deC.length === 2 && deC.every(f => f.rcta_status === 'issued') && new Set(deC.map(f => f.rcta_prescription_id)).size === 1,
       `C: los 2 medicamentos emitidos en una sola receta (${deC.map(f => `${f.reg_no}:${f.rcta_status}`).join(', ')})`)
@@ -351,6 +353,40 @@ try {
     await foto(page, 'D-1-mas-de-3-envases')
     ok(/4 envases/.test(aviso), `D: aviso al médico — "${aviso.trim().slice(0, 90)}…"`)
     ok(!(await page.getByText(/Receta del pedido de farmacia/).isVisible().catch(() => false)), 'D: no se arma ninguna receta')
+    await page.context().close()
+    await liberarPendientes(pacienteId)
+  }
+  if (corre('E')) {
+    const pedido = await pacienteReserva(pacienteId, 'acemuk dia', 'E')
+    ok(pedido?.payment_status === 'autorizado', `E: pedido reservado (${pedido?.id?.slice(0, 8)})`)
+    const page = await nueva({ width: 1440, height: 900 })
+    await entrarCon(page, MEDICO)
+    await page.getByRole('link', { name: /Pedidos de receta/ }).first().click()
+    await page.waitForURL(/\/profesional\/pedidos-receta/)
+    await tomarDelPaciente(page).waitFor({ timeout: 15000 })
+    await tomarDelPaciente(page).click()
+    await page.waitForURL(/\/profesional\/consulta\//, { timeout: 20000 })
+    await page.getByText('Pedido de receta de farmacia').waitFor({ timeout: 20000 })
+    // El médico emite a mano otra cosa (amoxicilina) desde el Recetario.
+    const buscar = page.getByPlaceholder(/Buscá en el vademécum/)
+    await buscar.waitFor({ timeout: 20000 })
+    await buscar.click()
+    await buscar.pressSequentially('amoxicilina', { delay: 40 })
+    await page.locator('li button').first().waitFor({ timeout: 20000 })
+    await page.locator('li button').first().click()
+    await page.locator('input[placeholder="Ej: 1 comprimido, 5ml, 10mg/kg"]').fill('1 comprimido')
+    await page.getByRole('button', { name: /Guardar medicación/ }).click()
+    await page.getByRole('button', { name: 'Emitir receta', exact: true }).click()
+    await page.getByText(/Receta electrónica emitida|Receta emitida con/).first().waitFor({ timeout: 90000 })
+    await page.waitForTimeout(1000)
+    ok(true, 'E: el médico emitió una receta a mano en la consulta')
+    await page.getByRole('button', { name: 'Preparar receta' }).scrollIntoViewIfNeeded()
+    await page.getByRole('button', { name: 'Preparar receta' }).click()
+    const aviso = await page.getByText('Esta consulta ya tiene una receta. Revisala en el Recetario.').first().textContent({ timeout: 15000 }).catch(() => '')
+    await page.waitForTimeout(1500)
+    await foto(page, 'E-1-ya-tiene-receta')
+    ok(!!aviso, 'E: "Preparar receta" avisa que la consulta ya tiene una receta')
+    ok(!(await page.getByText(/Receta del pedido de farmacia/).isVisible().catch(() => false)), 'E: no se abre el formulario armado')
     await page.context().close()
     await liberarPendientes(pacienteId)
   }

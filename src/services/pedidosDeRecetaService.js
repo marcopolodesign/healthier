@@ -68,6 +68,26 @@ export const pedidosDeRecetaService = {
    * vademécum, o `null` si no hubo una coincidencia única (entonces queda la
    * búsqueda escrita para que el médico elija de la lista).
    */
+  /**
+   * ¿La consulta ya tiene una receta de medicamentos mandada al servicio de
+   * recetas (emitida, en curso o a revisar)? Se pregunta a la base, no al
+   * estado de la pantalla: "Preparar receta" sólo arma en una consulta sin
+   * receta, así no hay forma de duplicar una receta legal.
+   */
+  async consultaTieneReceta(consultationId) {
+    const { data: encs, error: e1 } = await supabase.from('clinical_encounters')
+      .select('id').eq('consultation_id', consultationId)
+    if (e1) throw e1
+    const ids = (encs ?? []).map(e => e.id)
+    if (!ids.length) return false
+    const { count, error: e2 } = await supabase.from('clinical_medications')
+      .select('id', { count: 'exact', head: true })
+      .in('encounter_id', ids)
+      .or('rcta_status.in.(issued,pending),rcta_a_revisar.is.true')
+    if (e2) throw e2
+    return (count ?? 0) > 0
+  },
+
   async prepararReceta(items) {
     const pedidos = (items ?? []).filter(it => it.via === 'solicitar')
     const nombres = [...new Set(pedidos.map(it => it.nombre))]
@@ -81,7 +101,19 @@ export const pedidosDeRecetaService = {
     if (errorProductos) throw new Error('No pudimos leer los productos del pedido. Probá de nuevo en un momento.')
     const drogaDe = n => (productos ?? []).find(p => p.name === n && p.medication_match)?.medication_match ?? null
 
+    // Por producto: si uno falla, ese queda sin preelegir y los demás siguen.
     return Promise.all(pedidos.map(async it => {
+      try {
+        return await renglonDe(it)
+      } catch {
+        return {
+          producto: it.nombre, catalogo: null, fallo: true,
+          inicial: { quantity: cantidadEnEnvases(it.cantidad), dosage: INDICACION_POR_DEFECTO, medicationName: capitalizarNombreCatalogo(it.nombre) },
+        }
+      }
+    }))
+
+    async function renglonDe(it) {
       // Más de 3 envases no lo cubre ninguna receta (el servidor exige
       // max_envases >= cantidad y sólo lee 1 a 3): no se prepara.
       if (Number(it.cantidad) > MAX_ENVASES_POR_RECETA) {
@@ -99,7 +131,8 @@ export const pedidosDeRecetaService = {
       }
       // Si el vademécum no contestó, se dice eso: no es lo mismo que "no está".
       if (!candidatos.length && error) throw error
-      const m = eleccion.elegido
+      // Sin la droga del producto no se sabe qué va a aceptar el servidor.
+      const m = producto.droga ? eleccion.elegido : null
       const comun = { quantity: cantidadEnEnvases(it.cantidad), dosage: INDICACION_POR_DEFECTO }
       return {
         producto: it.nombre,
@@ -114,7 +147,7 @@ export const pedidosDeRecetaService = {
             }
           : { ...comun, medicationName: capitalizarNombreCatalogo(busquedas[0] ?? it.nombre) },
       }
-    }))
+    }
   },
 
   /** El pedido de receta asociado a una consulta (si la consulta salió de uno). */

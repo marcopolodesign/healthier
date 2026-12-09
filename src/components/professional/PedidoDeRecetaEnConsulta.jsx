@@ -46,6 +46,12 @@ export default function PedidoDeRecetaEnConsulta({ consultationId, onPreparar })
   const preparar = async () => {
     setPreparando(true)
     try {
+      // Sólo en una consulta sin receta (emitida, en curso o a revisar): lo
+      // dice la base, no la pantalla. Así no hay forma de emitir dos recetas.
+      if (await pedidosDeRecetaService.consultaTieneReceta(consultationId)) {
+        toast.info('Esta consulta ya tiene una receta. Revisala en el Recetario.')
+        return
+      }
       const renglones = await pedidosDeRecetaService.prepararReceta(pedido.items)
       if (!renglones.length) {
         toast.info('Este pedido no tiene medicamentos para recetar.')
@@ -59,7 +65,11 @@ export default function PedidoDeRecetaEnConsulta({ consultationId, onPreparar })
         return
       }
       onPreparar?.(renglones)
-      const sinElegir = renglones.filter(r => !r.catalogo).map(r => r.producto)
+      const fallidos = renglones.filter(r => r.fallo).map(r => r.producto)
+      if (fallidos.length) {
+        toast.warning(`No pudimos consultar el vademécum para ${fallidos.join(', ')}: elegí la presentación de la lista.`)
+      }
+      const sinElegir = renglones.filter(r => !r.catalogo && !r.fallo).map(r => r.producto)
       if (sinElegir.length) {
         toast.info(`No hay una coincidencia única en el vademécum para ${sinElegir.join(', ')}: elegí la presentación de la lista.`)
       }

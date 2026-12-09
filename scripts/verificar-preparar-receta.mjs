@@ -77,6 +77,17 @@ for (const c of CASOS) {
   }
 }
 
+console.log('— Fila del vademécum sin concentración')
+{
+  // El producto dice 600 mg y la fila no trae potencia: no es segura → no se preelige.
+  const sinPotencia = foto('ibu_evanol').filter(m => m.regNo === '63201').map(m => ({ ...m, potencia: '', descripcionPotencia: '' }))
+  const r = elegirDelVademecum({ nombre: 'Ibu Evanol 600mg Cblx20', droga: 'ibuprofeno' }, sinPotencia)
+  ok(!r.elegido, `Ibu Evanol 600mg contra una fila sin concentración → ${r.elegido ? `eligió ${r.elegido.regNo}` : 'no preelige'}`)
+  // Con la fila completa al lado, elige la completa.
+  const r2 = elegirDelVademecum({ nombre: 'Ibu Evanol 600mg Cblx20', droga: 'ibuprofeno' }, [...sinPotencia.map(m => ({ ...m, regNo: '99999' })), ...foto('ibu_evanol')])
+  ok(r2.elegido?.regNo === '63201', `…y con la fila completa en la lista elige 63201 (${r2.elegido?.regNo ?? 'nada'})`)
+}
+
 console.log('— Cantidad (el servidor lee 1 a 3 envases; el resto lo toma como 1)')
 ok(cantidadEnEnvases(1) === '1 envase', 'cantidad 1 → "1 envase"')
 ok(cantidadEnEnvases(3) === '3 envases', 'cantidad 3 → "3 envases"')
@@ -97,7 +108,7 @@ ok(unidadesEnvase('Acemuk Dia/noche Comp Ef X16') === 16, 'envase(Acemuk Día/No
 
 if (process.argv.includes('--vivo')) {
   console.log('— Contra el vademécum de STAGING (rcta-catalog)')
-  const env = Object.fromEntries(readFileSync('/Users/mataldao/Local/.env', 'utf8').split('\n')
+  const env = Object.fromEntries(readFileSync(`${process.env.HOME}/Local/.env`, 'utf8').split('\n')
     .map(l => l.match(/^([A-Z0-9_]+)=(.*)$/)).filter(Boolean).map(m => [m[1], m[2].replace(/^["']|["']$/g, '')]))
   const url = env.HEALTHIER_STAGING_SUPABASE_URL
   const anon = env.HEALTHIER_STAGING_SUPABASE_ANON_KEY
