@@ -1,0 +1,128 @@
+[
+ {
+  "regNo": "49721",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "600 mg tab.eferv.x 12",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "21647",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "600 mg tab.eferv.x 20",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "43208",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "600 mg tab.eferv.x 5",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "45711",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "600 mg tab.eferv.x 60",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "45712",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "600 mg tab.eferv.x 90",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "46770",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "200 mg tab.eferv.x 10",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "200",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "63667",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "200mg tab.eferv.x10 (VL)",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "200",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "21646",
+  "nombreProducto": "ACEMUK",
+  "presentacion": "600 mg tab.eferv.x 10",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "38146",
+  "nombreProducto": "ACEMUK BIOTIC",
+  "presentacion": "500/200 mg sob.x 21",
+  "nombreDroga": "amoxicilina+acetilcisteína",
+  "potencia": "500/200",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "40035",
+  "nombreProducto": "ACEMUK BIOTIC DUO",
+  "presentacion": "comp.rec.x 14",
+  "nombreDroga": "amoxicilina+acetilcisteína",
+  "potencia": "875/300",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "44683",
+  "nombreProducto": "ACEMUK DIA Y NOCHE",
+  "presentacion": "comp.eferv.x 16",
+  "nombreDroga": "acetilcisteína+paracet.+asoc.",
+  "potencia": null,
+  "descripcionPotencia": "no clasificada",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "61724",
+  "nombreProducto": "ACEMUK GRIP",
+  "presentacion": "comp.eferv.x 10",
+  "nombreDroga": "acetilcisteína+paracet.+asoc.",
+  "potencia": null,
+  "descripcionPotencia": "no clasificada",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "29676",
+  "nombreProducto": "ACEMUK JARABE",
+  "presentacion": "jbe.x 100 ml",
+  "nombreDroga": "acetilcisteína",
+  "potencia": "100",
+  "descripcionPotencia": "mg/5 ml",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "41877",
+  "nombreProducto": "ACEMUK L",
+  "presentacion": "comp.x 20",
+  "nombreDroga": "acetilcisteína+tirotricina+asoc.",
+  "potencia": null,
+  "descripcionPotencia": "no clasificada",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ }
+]

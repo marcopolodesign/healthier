@@ -1,0 +1,182 @@
+[
+ {
+  "regNo": "38146",
+  "nombreProducto": "ACEMUK BIOTIC",
+  "presentacion": "500/200 mg sob.x 21",
+  "nombreDroga": "amoxicilina+acetilcisteína",
+  "potencia": "500/200",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "40035",
+  "nombreProducto": "ACEMUK BIOTIC DUO",
+  "presentacion": "comp.rec.x 14",
+  "nombreDroga": "amoxicilina+acetilcisteína",
+  "potencia": "875/300",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "64530",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "750 mg/5 ml susp.x 120ml",
+  "nombreDroga": "amoxicilina",
+  "potencia": "750",
+  "descripcionPotencia": "mg/5 ml",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "10605",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "500 mg comp.x 16",
+  "nombreDroga": "amoxicilina",
+  "potencia": "500",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "64529",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "750 mg/5 ml susp.x 70 ml",
+  "nombreDroga": "amoxicilina",
+  "potencia": "750",
+  "descripcionPotencia": "mg/5 ml",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "64528",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "500 mg/5 ml susp.x120 ml",
+  "nombreDroga": "amoxicilina",
+  "potencia": "500",
+  "descripcionPotencia": "mg/5 ml",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "19092",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "1 g comp.rec.x 16",
+  "nombreDroga": "amoxicilina",
+  "potencia": "1000",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "25289",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "500 mg/5 ml susp.x 90 ml",
+  "nombreDroga": "amoxicilina",
+  "potencia": "500",
+  "descripcionPotencia": "mg/5 ml",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "15482",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "750 mg comp.x 16",
+  "nombreDroga": "amoxicilina",
+  "potencia": "750",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "10604",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "500 mg comp.x 8",
+  "nombreDroga": "amoxicilina",
+  "potencia": "500",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "35771",
+  "nombreProducto": "AMIXEN",
+  "presentacion": "500 mg comp.x 21",
+  "nombreDroga": "amoxicilina",
+  "potencia": "500",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "53542",
+  "nombreProducto": "AMIXEN AC",
+  "presentacion": "comp.rec.x 14",
+  "nombreDroga": "amoxicilina+acetilcisteína",
+  "potencia": "875/300",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "34228",
+  "nombreProducto": "AMIXEN CLAVULANICO",
+  "presentacion": "500 mg comp.rec.x 16",
+  "nombreDroga": "amoxicilina+clavulánico,ác.",
+  "potencia": "500/125",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "64581",
+  "nombreProducto": "AMIXEN CLAVULANICO",
+  "presentacion": "susp.x 70 ml",
+  "nombreDroga": "amoxicilina+clavulánico,ác.",
+  "potencia": "400/57",
+  "descripcionPotencia": "mg/5 ml",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "34227",
+  "nombreProducto": "AMIXEN CLAVULANICO",
+  "presentacion": "500 mg comp.rec.x 8",
+  "nombreDroga": "amoxicilina+clavulánico,ác.",
+  "potencia": "500/125",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "64582",
+  "nombreProducto": "AMIXEN CLAVULANICO",
+  "presentacion": "susp.x 140 ml",
+  "nombreDroga": "amoxicilina+clavulánico,ác.",
+  "potencia": "400/57",
+  "descripcionPotencia": "mg/5 ml",
+  "formaFarmaceutica": "jarabe/suspensión oral/polvo para uso oral"
+ },
+ {
+  "regNo": "34229",
+  "nombreProducto": "AMIXEN CLAVULANICO 1 G",
+  "presentacion": "1 g comp.rec.x 14",
+  "nombreDroga": "amoxicilina+clavulánico,ác.",
+  "potencia": "875/125",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "38175",
+  "nombreProducto": "AMIXEN DUO",
+  "presentacion": "comp.rec.x 14",
+  "nombreDroga": "amoxicilina",
+  "potencia": "875",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "16262",
+  "nombreProducto": "AMIXEN PLUS",
+  "presentacion": "comp.rec.x 16",
+  "nombreDroga": "amoxicilina+diclofenac",
+  "potencia": "500/25",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ },
+ {
+  "regNo": "16261",
+  "nombreProducto": "AMIXEN PLUS",
+  "presentacion": "comp.rec.x 8",
+  "nombreDroga": "amoxicilina+diclofenac",
+  "potencia": "500/25",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "comprimidos/pastillas/tabletas/grageas"
+ }
+]

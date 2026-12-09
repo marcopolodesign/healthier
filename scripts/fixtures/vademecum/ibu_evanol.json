@@ -1,0 +1,83 @@
+[
+ {
+  "regNo": "63200",
+  "nombreProducto": "IBU EVANOL 600",
+  "presentacion": "cáps.blandas x 10",
+  "nombreDroga": "ibuprofeno",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "63201",
+  "nombreProducto": "IBU EVANOL 600",
+  "presentacion": "cáps.blandas x 20",
+  "nombreDroga": "ibuprofeno",
+  "potencia": "600",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "54251",
+  "nombreProducto": "IBU EVANOL FORTE RAPIDA ACCION",
+  "presentacion": "400 mg cáps.blandas x 10",
+  "nombreDroga": "ibuprofeno",
+  "potencia": "400",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "54368",
+  "nombreProducto": "IBU EVANOL FORTE RAPIDA ACCION",
+  "presentacion": "400 mg cáps.blandas x 20",
+  "nombreDroga": "ibuprofeno",
+  "potencia": "400",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "55069",
+  "nombreProducto": "IBU EVANOL MAX RAPIDA ACCION",
+  "presentacion": "cáps.blandas x 20",
+  "nombreDroga": "ibuprofeno+cafeína",
+  "potencia": "400/100",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "52623",
+  "nombreProducto": "IBU EVANOL MAX RAPIDA ACCION",
+  "presentacion": "cáps.blandas x 10",
+  "nombreDroga": "ibuprofeno+cafeína",
+  "potencia": "400/100",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "34973",
+  "nombreProducto": "IBU EVANOL PLUS RAPIDA ACCION",
+  "presentacion": "cáps.blandas x 20",
+  "nombreDroga": "ibuprofeno+cafeína",
+  "potencia": "200/50",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "22412",
+  "nombreProducto": "IBU EVANOL RAPIDA ACCION",
+  "presentacion": "cáps.blandas x 20",
+  "nombreDroga": "ibuprofeno",
+  "potencia": "200",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ },
+ {
+  "regNo": "30783",
+  "nombreProducto": "IBU EVANOL RAPIDA ACCION",
+  "presentacion": "cáps.blandas x 10",
+  "nombreDroga": "ibuprofeno",
+  "potencia": "200",
+  "descripcionPotencia": "mg",
+  "formaFarmaceutica": "cápsulas/softgels"
+ }
+]

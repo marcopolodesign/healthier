@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Certificate, Pill, TestTube } from '@phosphor-icons/react'
 import PrescriptionCreator from './PrescriptionCreator'
 import EstudiosCreator from './EstudiosCreator'
@@ -30,9 +30,11 @@ const OPCIONES = [
 export default function Recetario({
   patientId, encounterId, ensureEncounter, professionalId, profProfile, bloqueada,
   cobertura, profile, paciente, consultationId, onIssued, onDatosActualizados,
-  onEntryAdded, consultaFecha, consulta,
+  onEntryAdded, consultaFecha, consulta, preparada = null,
 }) {
   const [modo, setModo] = useState('medicamentos')
+  // "Preparar receta" (pedido de farmacia): siempre a medicamentos.
+  useEffect(() => { if (preparada) setModo('medicamentos') }, [preparada])
   // Certificados: sólo las especialidades que recetan, mismo criterio que la
   // receta (Mateo, 2026-11-02). El corte real lo hace `rcta-certificado`.
   const { puedeRecetar } = useEspecialidades()
@@ -76,6 +78,7 @@ export default function Recetario({
           onIssued={onIssued}
           onDatosActualizados={onDatosActualizados}
           bloqueada={bloqueada}
+          preparada={preparada}
         />
       ) : modo === 'certificado' ? (
         <CertificadoCreator

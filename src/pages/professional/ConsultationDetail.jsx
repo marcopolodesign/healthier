@@ -59,6 +59,8 @@ export default function ConsultationDetail({ profile }) {
   const { perfil: profProfile, recargar: recargarProfProfile } = useMiPerfilProfesional(profile?.id)
   const [showScribe, setShowScribe] = useState(false)
   const [recetas, setRecetas] = useState([])
+  // "Preparar receta" del pedido de farmacia: lo que se prellena en el Recetario.
+  const [recetaPreparada, setRecetaPreparada] = useState(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -354,7 +356,12 @@ export default function ConsultationDetail({ profile }) {
       </div>
 
       {/* Consulta abierta desde un pedido de receta de farmacia (migración 254). */}
-      {consultation.medicationOrderId && <PedidoDeRecetaEnConsulta consultationId={consultation.id} />}
+      {consultation.medicationOrderId && (
+        <PedidoDeRecetaEnConsulta
+          consultationId={consultation.id}
+          onPreparar={bloqueada ? undefined : renglones => setRecetaPreparada({ id: Date.now(), renglones })}
+        />
+      )}
 
       {/* Cobertura médica */}
       <div className="card">
@@ -586,6 +593,7 @@ export default function ConsultationDetail({ profile }) {
             consultaFecha={consultation.startedAt ?? consultation.scheduledAt ?? null}
             consulta={consultation ? { status: consultation.status, started_at: consultation.startedAt ?? null, scheduled_at: consultation.scheduledAt ?? null } : null}
             bloqueada={bloqueada}
+            preparada={recetaPreparada}
             onIssued={() => clinicalService.getIssuedRecetasByConsultation(consultation.id).then(setRecetas).catch(() => {})}
             // El profesional acaba de cargar el DNI o el sexo que faltaba: hay que
             // volver a leer el paciente y su propio perfil para que el cartel
