@@ -355,9 +355,8 @@ export default function PatientConsultations({ profile }) {
     if (chargeAmount > 0 && !selectedCardId) return
     setPaying(true)
     try {
-      const consultationId = await ensureConsultationForBooking()
-
       if (chargeAmount === 0) {
+        const consultationId = await ensureConsultationForBooking()
         const { data, error } = await mpService.createPayment({
           consultationId, useCredits: true, description: `Consulta Healthier — ${professional.name}`,
         })
@@ -366,7 +365,10 @@ export default function PatientConsultations({ profile }) {
         return
       }
 
+      // Tarjeta y CVV antes de reservar: sin eso no se crea el turno (migración 262).
       const chargeInfo = await cardSelectorRef.current?.getSavedCardCharge()
+      if (!chargeInfo) throw new Error('Elegí una tarjeta para poder pagar.')
+      const consultationId = await ensureConsultationForBooking()
       const { data, error } = await mpService.createPayment({
         consultationId, ...chargeInfo, useCredits, description: `Consulta Healthier — ${professional.name}`,
       })
