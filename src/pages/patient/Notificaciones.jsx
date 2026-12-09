@@ -10,7 +10,7 @@ import { track } from '../../utils/analytics'
  *  pedido-* → farmacia/paquete; devolucion-* → dinero. */
 function iconoDe(tipo) {
   if (tipo === 'profesional-listo') return VideoCamera
-  if (tipo?.startsWith('turno') || tipo?.startsWith('recordatorio') || tipo === 'consulta-cancelada' || tipo === 'post-consulta') return CalendarBlank
+  if (tipo?.startsWith('turno') || tipo?.startsWith('recordatorio') || tipo === 'consulta-cancelada' || tipo === 'post-consulta' || tipo === 'pagar-turno') return CalendarBlank
   if (tipo?.startsWith('receta')) return FileText
   if (tipo?.startsWith('pedido')) return Package
   if (tipo?.startsWith('devolucion')) return CurrencyCircleDollar

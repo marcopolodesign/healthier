@@ -14,10 +14,27 @@ import { referralService } from '../../services/referralService'
 import { descuentoSocio, etiquetaBeneficio } from '../../lib/beneficioSocio'
 import { useEspecialidades } from '../../hooks/useEspecialidades'
 
-export default function PaymentPage({ profile }) {
+/**
+ * `existente` (migración 263): pagar un turno que YA existe y quedó sin pagar
+ * (`/paciente/pagar/:id`, ver `PagarTurno.jsx`). Trae los datos que devuelve
+ * `consulta_para_pagar`; en ese modo esta pantalla no crea nada: cobra esa
+ * consulta. El monto lo sigue decidiendo `mp-payment` desde la base.
+ */
+export default function PaymentPage({ profile, existente = null }) {
   const navigate  = useNavigate()
   const location  = useLocation()
-  const state     = location.state ?? {}
+  const state     = existente ? {
+    professionalId:     existente.professionalId,
+    professionalName:   existente.professionalName ?? undefined,
+    professionalAvatar: existente.professionalAvatar,
+    specialty:          existente.specialty,
+    verticalId:         existente.vertical,
+    modality:           existente.modality === 'presencial' ? 'presencial' : 'virtual',
+    price:              existente.price == null ? null : Number(existente.price),
+    scheduledAt:        existente.scheduledAt,
+    patientId:          existente.patientId,
+    patientName:        existente.patientId !== profile?.id ? existente.patientName : undefined,
+  } : (location.state ?? {})
   const cardSelectorRef = useRef(null)
 
   const {
@@ -52,7 +69,7 @@ export default function PaymentPage({ profile }) {
   const [advancingDemo, setAdvancingDemo]   = useState(false)
   const [publicKey, setPublicKey]           = useState(null)
   const [configLoading, setConfigLoading]   = useState(true)
-  const [consultationId, setConsultationId] = useState(null)
+  const [consultationId, setConsultationId] = useState(existente?.id ?? null)
   const [addCardMode, setAddCardMode]       = useState(false)
   /** El último intento de pago falló. Sólo mueve el texto del CTA: acá el
    *  motivo se cuenta por toast (a diferencia de OnDemand, que tiene panel),
@@ -70,7 +87,9 @@ export default function PaymentPage({ profile }) {
   // El paciente tiene el turno bonificado (profiles.payment_exempt, migración
   // 135) — se salta el paygate de MP, la consulta nace marcada
   // `payment_status: 'exempt'` en vez de pasar por mp-payment.
-  const paymentExempt = Boolean(profile?.paymentExempt)
+  // Con un turno existente sin pagar no aplica: ya nació `pending_payment` y
+  // se paga (no hay forma de "bonificarlo" desde acá).
+  const paymentExempt = !existente && Boolean(profile?.paymentExempt)
 
   useEffect(() => {
     mpService.getPaymentPlatformConfig().then(({ data }) => {
@@ -234,6 +253,10 @@ export default function PaymentPage({ profile }) {
     }
 
     if (isDemoMode) {
+      if (existente) {
+        toast.error('Los pagos no están disponibles en este momento.')
+        return
+      }
       await handleDemoAdvance()
       return
     }

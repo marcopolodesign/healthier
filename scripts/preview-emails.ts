@@ -112,6 +112,7 @@ const CASOS: Caso[] = [
   caso('ondemand', 'Consulta inmediata confirmada', 'Turnos', T.ondemandConfirmadaPaciente({ ...base, isOnDemand: true, scheduledAt: null, paymentStatus: 'paid' })),
   caso('recordatorio-manana', 'Recordatorio · mañana', 'Turnos', T.recordatorioTurno({ ...base, cuando: 'manana' })),
   caso('recordatorio-pronto', 'Recordatorio · en 30 minutos', 'Turnos', T.recordatorioTurno({ ...base, scheduledAt: enHoras(0.5), cuando: 'pronto' })),
+  caso('pagar-turno', 'Pago pendiente · lo pide el profesional', 'Turnos', T.pagoPendienteTurno({ ...base, paymentStatus: 'pending_payment', saludo: base.patientName })),
   caso('cancelada-paciente', 'Turno cancelado (al paciente)', 'Turnos', T.consultaCancelada({ ...base, paraQuien: 'paciente', motivo: 'El profesional tuvo una urgencia', canceladaPorMi: false })),
   caso('reprogramada-paciente', 'Turno reprogramado (al paciente)', 'Turnos', T.turnoReprogramado({ ...base, paraQuien: 'paciente', anterior: enHoras(24) })),
   caso('revision-equipo', 'Consulta a revisar que necesita al equipo (a Nacho e info@)', 'Turnos', T.revisionParaElEquipo({ ...base, motivoEquipo: 'Quiere reprogramar y el profesional no tiene horarios libres en los próximos 14 días', motivoRevision: 'Estuvieron juntos 63 segundos en la llamada', segundosJuntos: 63, fuente: 'daily' })),

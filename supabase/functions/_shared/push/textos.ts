@@ -80,6 +80,13 @@ function hora(iso: string) {
   return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ })
 }
 
+/** "lunes 14/12" — para avisos que nombran el día del turno. */
+function dia(iso: string) {
+  const d = new Date(iso)
+  return d.toLocaleDateString('es-AR', { weekday: 'long', timeZone: TZ }) + ' ' +
+    d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', timeZone: TZ })
+}
+
 const corto = (id?: string) => `#${(id ?? '').slice(0, 8).toUpperCase()}`
 
 /**
@@ -131,6 +138,18 @@ export const AVISOS = {
           : `/paciente/consulta/resumen/${d.consultationId}`,
       }
     },
+  },
+
+  'pagar-turno': {
+    para: 'paciente' as Destinatario,
+    cuando: 'El profesional pide completar el pago de un turno que quedó sin pagar (migración 263, "Enviar para pagar").',
+    build: (d: Datos): Aviso => ({
+      title: 'Completá el pago de tu turno',
+      body: d.scheduledAt
+        ? `Completá el pago de tu turno con ${d.professionalName ?? 'tu profesional'} del ${dia(d.scheduledAt)} a las ${hora(d.scheduledAt)} para confirmarlo.`
+        : `Completá el pago de tu turno con ${d.professionalName ?? 'tu profesional'} para confirmarlo.`,
+      url: `/paciente/pagar/${d.consultationId}`,
+    }),
   },
 
   'turno-confirmado': {
