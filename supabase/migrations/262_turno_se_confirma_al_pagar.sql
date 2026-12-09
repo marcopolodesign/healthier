@@ -176,7 +176,7 @@ create trigger consultations_exigir_pago_para_confirmar
   execute function public.exigir_pago_para_confirmar();
 
 comment on function public.exigir_pago_para_confirmar() is
-  'Migración 262: un turno agendado no pasa de pending a confirmed/in_progress (ni nace confirmed por el paciente) sin payment_status paid/exempt/in_process. Service role y super admin pasan.';
+  'Migración 262: un turno agendado no pasa de pending a confirmed/in_progress (ni nace confirmed por el paciente) sin payment_status paid/exempt/in_process. Service role, admin y super admin pasan.';
 comment on function public.avisar_reserva_al_pagar() is
   'Migración 262: mail de reserva y push pro-consulta-nueva cuando se aprueba el pago de un turno que nació pending/pending_payment.';
 
