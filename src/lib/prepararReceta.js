@@ -125,7 +125,9 @@ const textoDelCandidato = m => [m.nombreProducto, m.presentacion, concentracionD
  * envase).
  */
 function puntuar(producto, m) {
-  const nombre = producto.nombre
+  // Nombre + presentación, igual que el servidor (`concat_ws(' ', name, presentation)`):
+  // "Amoxidal" con presentación "500 mg x 16 comp" es el de 500 mg x 16.
+  const nombre = [producto.nombre, producto.presentacion].filter(Boolean).join(' ')
   const match = producto.droga ?? null
   const candTexto = textoDelCandidato(m)
   const candConDroga = `${candTexto} ${m.nombreDroga ?? ''}`
