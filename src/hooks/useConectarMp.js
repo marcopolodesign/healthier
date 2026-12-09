@@ -7,9 +7,11 @@ import { toast } from '../components/Toast'
  * y recién ahí navega. Antes era un `<a href>` directo a la Edge Function con
  * el id en la URL, sin sesión — el hueco del 2026-10-23.
  *
- * Dentro de la app, el WebView manda auth.mercadopago.com al browser del
- * sistema y la página se queda donde estaba: por eso `conectando` se libera
- * solo a los 10 segundos en vez de quedar trabado.
+ * Dentro de la app, el WebView no navega a auth.mercadopago.com: la app lo
+ * abre en una pestaña integrada y al volver recarga esta página con el
+ * resultado (las apps viejas lo mandan al navegador del sistema). En los dos
+ * casos la página se queda donde estaba: por eso `conectando` se libera solo a
+ * los 10 segundos en vez de quedar trabado.
  */
 export function useConectarMp(getUrl) {
   const [conectando, setConectando] = useState(false)

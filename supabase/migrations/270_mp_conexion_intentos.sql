@@ -26,6 +26,10 @@ create table if not exists public.mp_conexion_intentos (
   volvio_at timestamptz
 );
 
+-- sha256 del state firmado de ese intento: el callback cierra justo esa fila
+-- (y vuelve adonde pidió ESE intento) aunque haya otros abiertos.
+alter table public.mp_conexion_intentos add column if not exists state_hash text;
+
 create index if not exists mp_conexion_intentos_pro_idx
   on public.mp_conexion_intentos (professional_id, iniciado_at desc);
 create index if not exists mp_conexion_intentos_fecha_idx

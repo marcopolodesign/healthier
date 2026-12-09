@@ -14,6 +14,9 @@
  *      dashboard web con mp_error=mp_denegado y cierra el intento (mp:access_denied).
  *   4. un intento sin vuelta queda 'iniciado' (el super admin lo ve "sin vuelta").
  *   5. un profesional NO puede escribir en la tabla (sólo la función).
+ *   7. doble toque (mismo state): igual cierra uno y vuelve a la app.
+ *   6. con dos intentos abiertos (app y después web), el callback del VIEJO
+ *      cierra ese y vuelve adonde pidió él (la app), no el último.
  * Borra al final las filas que creó. Nunca canjea un code real ni toca mp_accounts.
  *
  * Por qué existe: el 2026-12-09 un profesional no pudo conectar desde la app de
@@ -115,6 +118,27 @@ const ins = await rest('mp_conexion_intentos', { method: 'POST', body: JSON.stri
 ok(ins.status === 401 || ins.status === 403, 'un profesional no puede insertar intentos', `HTTP ${ins.status}`)
 const propios = await rest(`mp_conexion_intentos?professional_id=eq.${proId}&select=id&iniciado_at=gte.${inicio}`, {}, anon, sesion.access_token).then(r => r.json())
 ok(Array.isArray(propios) && propios.length >= 3, 'el profesional sí lee sus propios intentos', `${propios?.length ?? 0} filas`)
+
+// 6 — dos intentos abiertos: el callback cierra el suyo, no el último
+// (el state se firma con el segundo de vencimiento: con 1,1 s de por medio son distintos)
+const stateApp = await authorize(UA_ANDROID_APP, 'app')
+await new Promise(r => setTimeout(r, 1100))
+await authorize(UA_WEB)
+const cb6 = await fetch(`${FN}?error=access_denied&state=${encodeURIComponent(stateApp)}`, { redirect: 'manual' })
+const loc6 = cb6.headers.get('location') ?? ''
+ok(loc6.startsWith('healthier://mp-conectado?'), 'con otro intento abierto después, el callback vuelve adonde pidió el suyo (app)', loc6)
+const dos = await rest(`mp_conexion_intentos?professional_id=eq.${proId}&order=iniciado_at.desc&limit=2&select=vuelta,estado`).then(r => r.json())
+ok(dos[0]?.vuelta === 'web' && dos[0]?.estado === 'iniciado' && dos[1]?.vuelta === 'app' && dos[1]?.estado === 'error',
+  'se cierra el intento de la app y el de la web sigue abierto', JSON.stringify(dos))
+
+// 7 — doble toque desde la app: los dos intentos suelen caer en el mismo
+// segundo y compartir state; el callback igual cierra uno y vuelve a la app.
+const [s7] = await Promise.all([authorize(UA_ANDROID_APP, 'app'), authorize(UA_ANDROID_APP, 'app')])
+const cb7 = await fetch(`${FN}?error=access_denied&state=${encodeURIComponent(s7)}`, { redirect: 'manual' })
+const loc7 = cb7.headers.get('location') ?? ''
+const cerrados7 = await rest(`mp_conexion_intentos?professional_id=eq.${proId}&vuelta=eq.app&estado=eq.error&error=eq.mp:access_denied&iniciado_at=gte.${inicio}&select=id`).then(r => r.json())
+ok(loc7.startsWith('healthier://mp-conectado?') && cerrados7.length === 2,
+  'doble toque: vuelve a la app y cierra uno de los dos', `${loc7} · ${cerrados7.length - 1} cerrado(s)`)
 
 // Limpieza
 await rest(`mp_conexion_intentos?professional_id=eq.${proId}&iniciado_at=gte.${inicio}`, { method: 'DELETE' })

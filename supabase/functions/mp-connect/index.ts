@@ -87,27 +87,51 @@ function volver(vuelta: Vuelta, params: Record<string, string>): Response {
   return Response.redirect(`${base}?${qs}`, 302);
 }
 
+/** sha256 hex del state: identifica el intento sin guardar el state en claro. */
+async function hashState(state: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /**
- * Cierra el último intento abierto del profesional (de las últimas 2 h: el
- * state vence a la hora) y devuelve adónde tenía que volver. Best-effort: si la
- * tabla falla, el flujo de conexión sigue igual y vuelve a la web.
+ * Cierra el intento de este state y devuelve adónde tenía que volver. Si no lo
+ * encuentra (fila de antes de state_hash, o falló el insert), cierra el último
+ * abierto del profesional de las últimas 2 h (el state vence a la hora).
+ * Best-effort: si la tabla falla, el flujo de conexión sigue y vuelve a la web.
  */
 async function cerrarIntento(
   professionalId: string,
+  state: string,
   cambios: { estado: "conectado" | "error"; error?: string; mp_user_id?: string }
 ): Promise<Vuelta> {
   try {
     const db = serviceClient();
-    const desde = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-    const { data: intento } = await db
+    const { data: propio } = await db
       .from("mp_conexion_intentos")
       .select("id, vuelta")
       .eq("professional_id", professionalId)
+      .eq("state_hash", await hashState(state))
       .eq("estado", "iniciado")
-      .gte("iniciado_at", desde)
+      // El state no tiene nonce: dos "Conectar" en el mismo segundo dan el
+      // mismo state (y la misma vuelta). Se cierra el último de ésos.
       .order("iniciado_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+    let intento = propio;
+    if (!intento) {
+      const desde = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+      const { data: ultimo } = await db
+        .from("mp_conexion_intentos")
+        .select("id, vuelta")
+        .eq("professional_id", professionalId)
+        .eq("estado", "iniciado")
+        .is("state_hash", null)
+        .gte("iniciado_at", desde)
+        .order("iniciado_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      intento = ultimo;
+    }
     if (!intento) return "web";
     await db
       .from("mp_conexion_intentos")
@@ -174,6 +198,7 @@ serve(async (req: Request) => {
       const ua = req.headers.get("user-agent") ?? "";
       const { error: intentoErr } = await serviceClient().from("mp_conexion_intentos").insert({
         professional_id: user.id,
+        state_hash: await hashState(state),
         origen: origenDe(ua),
         vuelta: pideVueltaApp ? "app" : "web",
         user_agent: ua.slice(0, 400) || null,
@@ -240,7 +265,7 @@ serve(async (req: Request) => {
         // vencimiento): el id es confiable para cerrar su intento.
         const partes = state.split(".");
         if (check.reason === "expired" && partes.length === 4 && partes[0] === "v2") {
-          const vuelta = await cerrarIntento(partes[1], { estado: "error", error: mpError });
+          const vuelta = await cerrarIntento(partes[1], state, { estado: "error", error: mpError });
           return volver(vuelta, { mp_error: mpError });
         }
         return volver("web", { mp_error: mpError });
@@ -250,7 +275,7 @@ serve(async (req: Request) => {
       if (!code) {
         // MP devolvió al profesional sin autorizar (canceló o MP lo rechazó).
         console.warn(`mp-connect callback: MP devolvió error ${mpDenied}`);
-        const vuelta = await cerrarIntento(professionalId, {
+        const vuelta = await cerrarIntento(professionalId, state, {
           estado: "error",
           error: `mp:${String(mpDenied).slice(0, 80)}`,
         });
@@ -276,7 +301,7 @@ serve(async (req: Request) => {
       if (!tokenRes.ok) {
         const errText = await tokenRes.text();
         console.error("MP token exchange failed:", errText);
-        const vuelta = await cerrarIntento(professionalId, { estado: "error", error: "token_exchange" });
+        const vuelta = await cerrarIntento(professionalId, state, { estado: "error", error: "token_exchange" });
         return volver(vuelta, { mp_error: "token_exchange" });
       }
 
@@ -359,7 +384,7 @@ serve(async (req: Request) => {
 
       if (upsertErr) {
         console.error("mp_accounts upsert error:", upsertErr);
-        const vuelta = await cerrarIntento(professionalId, { estado: "error", error: "db_save" });
+        const vuelta = await cerrarIntento(professionalId, state, { estado: "error", error: "db_save" });
         return volver(vuelta, { mp_error: "db_save" });
       }
 
@@ -376,7 +401,7 @@ serve(async (req: Request) => {
       }
 
       // All good — back to the professional dashboard (or the app)
-      const vuelta = await cerrarIntento(professionalId, {
+      const vuelta = await cerrarIntento(professionalId, state, {
         estado: "conectado",
         mp_user_id: String(tokenData.user_id ?? tokenData.collector_id ?? "") || undefined,
       });
