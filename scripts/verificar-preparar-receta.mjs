@@ -57,16 +57,20 @@ const CASOS = [
   { nombre: 'Ibu Evanol 600mg Cblx20', droga: 'ibuprofeno', foto: ['ibuprofeno', 'ibu_evanol'], regNo: '63201', exacto: true },
   // …y si IBU EVANOL no está, no preelegir otra marca.
   { nombre: 'Ibu Evanol 600mg Cblx20', droga: 'ibuprofeno', foto: 'ibuprofeno', regNo: null },
+  // La presentación del producto también cuenta (el servidor mira nombre +
+  // presentación): sólo con "Amoxidal" hay 17 filas; con "500 mg x 16 comp" una.
+  { nombre: 'Amoxidal', presentacion: '500 mg x 16 comp', droga: 'amoxidal', foto: 'amoxidal', regNo: '31344', exacto: true },
+  { nombre: 'Amoxidal', droga: 'amoxidal', foto: 'amoxidal', regNo: null },
 ]
 
 console.log('— Elección contra la foto del vademécum')
 for (const c of CASOS) {
-  const r = elegirDelVademecum({ nombre: c.nombre, droga: c.droga }, foto(c.foto))
+  const r = elegirDelVademecum({ nombre: c.nombre, presentacion: c.presentacion, droga: c.droga }, foto(c.foto))
   const got = r.elegido?.regNo ?? null
-  ok(got === c.regNo, `${c.nombre} [${c.droga}] → ${got ? `${r.elegido.nombreProducto} ${r.elegido.presentacion} (${got})` : 'sin elección segura'}${c.regNo ? '' : ' (esperado: no preelegir)'}`)
+  ok(got === c.regNo, `${[c.nombre, c.presentacion].filter(Boolean).join(' · ')} [${c.droga}] → ${got ? `${r.elegido.nombreProducto} ${r.elegido.presentacion} (${got})` : 'sin elección segura'}${c.regNo ? '' : ' (esperado: no preelegir)'}`)
   if (r.elegido) {
     const texto = recetaDe(r.elegido)
-    const exacto = recetaCubreExacto(texto, c.nombre, c.droga)
+    const exacto = recetaCubreExacto(texto, [c.nombre, c.presentacion].filter(Boolean).join(' '), c.droga)
     const droga = mismaDroga(texto, c.droga)
     ok(droga, `   la receta coincide en la droga (habilita "Receta lista")`)
     ok(exacto === c.exacto, `   ${c.exacto ? 'cubre exacto: se cobra sin pasar por la farmacia' : 'cubre por la droga: lo confirma la farmacia'} (calculado: ${exacto})`)
@@ -102,7 +106,7 @@ if (process.argv.includes('--vivo')) {
     body: JSON.stringify({ email: 'clinica@staging.healthier.app', password: 'staging' }),
   }).then(r => r.json())
   for (const c of CASOS.filter(x => x.regNo)) {
-    const producto = { nombre: c.nombre, droga: c.droga }
+    const producto = { nombre: c.nombre, presentacion: c.presentacion, droga: c.droga }
     let cands = []
     for (const q of busquedasPara(producto)) {
       const r = await fetch(`${url}/functions/v1/rcta-catalog?action=medicamentos&search=${encodeURIComponent(q)}`,

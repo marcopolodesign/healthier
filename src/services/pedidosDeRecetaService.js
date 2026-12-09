@@ -78,10 +78,16 @@ export const pedidosDeRecetaService = {
     const { data: productos, error: errorProductos } = nombres.length
       ? await supabase.from('pharmacy_products').select('name, medication_match').in('name', nombres)
       : { data: [], error: null }
+    if (errorProductos) throw new Error('No pudimos leer los productos del pedido. Probá de nuevo en un momento.')
     const drogaDe = n => (productos ?? []).find(p => p.name === n && p.medication_match)?.medication_match ?? null
 
     return Promise.all(pedidos.map(async it => {
-      const producto = { nombre: it.nombre, droga: drogaDe(it.nombre) }
+      // Más de 3 envases no lo cubre ninguna receta (el servidor exige
+      // max_envases >= cantidad y sólo lee 1 a 3): no se prepara.
+      if (Number(it.cantidad) > MAX_ENVASES_POR_RECETA) {
+        return { producto: it.nombre, excede: Number(it.cantidad), catalogo: null, inicial: null }
+      }
+      const producto = { nombre: it.nombre, presentacion: it.presentacion ?? null, droga: drogaDe(it.nombre) }
       const busquedas = busquedasPara(producto)
       let candidatos = []
       let eleccion = { elegido: null }
@@ -93,14 +99,11 @@ export const pedidosDeRecetaService = {
       }
       // Si el vademécum no contestó, se dice eso: no es lo mismo que "no está".
       if (!candidatos.length && error) throw error
-      const m = errorProductos ? null : eleccion.elegido
+      const m = eleccion.elegido
       const comun = { quantity: cantidadEnEnvases(it.cantidad), dosage: INDICACION_POR_DEFECTO }
       return {
         producto: it.nombre,
         catalogo: m,
-        // La receta cubre hasta 3 envases (el tope del servidor): más que eso
-        // queda en 3 y se le avisa al médico.
-        envasesPedidos: Number(it.cantidad) > MAX_ENVASES_POR_RECETA ? Number(it.cantidad) : null,
         inicial: m
           ? {
               ...comun,

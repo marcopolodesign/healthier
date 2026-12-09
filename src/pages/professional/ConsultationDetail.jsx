@@ -34,7 +34,7 @@ export default function ConsultationDetail({ profile }) {
   const navigate = useNavigate()
   const [consultation, setConsultation] = useState(null)
   // Herramienta de su vertical (migración 200): sin HC no se ofrece el link.
-  const { usaHistoriaClinica } = useEspecialidades()
+  const { usaHistoriaClinica, puedeRecetar, cargando: cargandoEspecialidades } = useEspecialidades()
   const [loading, setLoading] = useState(true)
   const [closeModal, setCloseModal] = useState(false)
 
@@ -358,7 +358,10 @@ export default function ConsultationDetail({ profile }) {
       {consultation.medicationOrderId && (
         <PedidoDeRecetaEnConsulta
           consultationId={consultation.id}
-          onPreparar={bloqueada ? undefined : renglones => setRecetaPreparada({ id: Date.now(), renglones })}
+          // Mismo criterio que el Recetario: con la consulta cerrada o sin
+          // permiso de recetar no se ofrece. Mientras carga el catálogo se
+          // muestra; el Recetario espera a saberlo antes de abrir nada.
+          onPreparar={bloqueada || (!cargandoEspecialidades && !puedeRecetar(profProfile?.specialty)) ? undefined : renglones => setRecetaPreparada({ id: Date.now(), renglones })}
         />
       )}
 

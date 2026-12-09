@@ -10,13 +10,24 @@
 //     Recetario queda armado con ACEMUK DIA Y NOCHE comp.eferv.x 16; toca
 //     "Emitir receta"; "Receta lista" se habilita; cobrar → lo confirma la farmacia.
 // B · Ibu Evanol 600 (médico a 390 px, como en la app): cubre exacto → se cobra.
+// C · 2 productos: "1 de 2" → "Guardar y seguir" → "Emitir receta" emite los dos juntos.
+// D · Más de 3 envases: "Preparar receta" no arma nada y explica por qué.
 import { chromium } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync, mkdirSync } from 'node:fs'
 
 const BASE = process.argv[2] ?? 'http://localhost:5193'
 const OUT = process.argv[3] ?? '/tmp/preparar-receta-front'
-if (/gethealthier\.vercel\.app|www\.healthier\.com\.ar/.test(BASE)) throw new Error('Esto no corre contra producción.')
+// Lista blanca: local (apuntando a la base de staging) o staging. Nada más:
+// emite recetas y reserva con tarjeta.
+const host = new URL(BASE).hostname
+const esLocal = ['localhost', '127.0.0.1'].includes(host)
+if (!esLocal && host !== 'staging.healthier.com.ar' && !/^gethealthier-staging[\w-]*\.vercel\.app$/.test(host)) {
+  throw new Error(`Esto corre sólo contra local o staging, no contra ${host}.`)
+}
+if (esLocal && !readFileSync('.env.local', 'utf8').includes('itjhrvlzuqvyhqtffumc')) {
+  throw new Error('El .env.local no apunta a la base de staging.')
+}
 mkdirSync(OUT, { recursive: true })
 const SOLO = process.env.SOLO ? process.env.SOLO.split(',') : null
 const corre = paso => !SOLO || SOLO.includes(paso)
@@ -318,6 +329,29 @@ try {
     const fin = await ultimoPedido(pacienteId)
     ok(!!aviso && ['farmacia_confirma', 'resuelta'].includes(fin.receta_estado),
       `C: cobrar → ${aviso?.trim().slice(0, 60)} (estado ${fin.receta_estado}, pago ${fin.payment_status})`)
+    await liberarPendientes(pacienteId)
+  }
+  if (corre('D')) {
+    // D · Más de 3 envases. La cantidad se sube en la base después de reservar
+    // (sólo para armar el caso; el médico no cobra): ninguna receta lo cubre.
+    const pedido = await pacienteReserva(pacienteId, 'acemuk dia', 'D')
+    ok(pedido?.payment_status === 'autorizado', `D: pedido reservado (${pedido?.id?.slice(0, 8)})`)
+    await admin.from('medication_order_items').update({ quantity: 4 }).eq('order_id', pedido.id).eq('receta_via', 'solicitar')
+    const page = await nueva({ width: 1440, height: 900 })
+    await entrarCon(page, MEDICO)
+    await page.getByRole('link', { name: /Pedidos de receta/ }).first().click()
+    await page.waitForURL(/\/profesional\/pedidos-receta/)
+    await tomarDelPaciente(page).waitFor({ timeout: 15000 })
+    await tomarDelPaciente(page).click()
+    await page.waitForURL(/\/profesional\/consulta\//, { timeout: 20000 })
+    await page.getByText('Pedido de receta de farmacia').waitFor({ timeout: 20000 })
+    await page.getByRole('button', { name: 'Preparar receta' }).click()
+    const aviso = await page.getByText(/una receta cubre hasta 3 envases/i).first().textContent({ timeout: 20000 }).catch(() => '')
+    await page.waitForTimeout(1500)
+    await foto(page, 'D-1-mas-de-3-envases')
+    ok(/4 envases/.test(aviso), `D: aviso al médico — "${aviso.trim().slice(0, 90)}…"`)
+    ok(!(await page.getByText(/Receta del pedido de farmacia/).isVisible().catch(() => false)), 'D: no se arma ninguna receta')
+    await page.context().close()
     await liberarPendientes(pacienteId)
   }
 } catch (e) {
