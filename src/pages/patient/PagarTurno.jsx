@@ -18,6 +18,8 @@ const MENSAJES = {
   pagada:    { titulo: 'Este turno ya está pago', texto: 'No hace falta hacer nada más. Lo vas a ver en tus turnos.' },
   cancelada: { titulo: 'Este turno está cancelado', texto: 'Ya no se puede pagar. Si querés atenderte, reservá un turno nuevo.' },
   vencida:   { titulo: 'El horario de este turno ya pasó', texto: 'Ya no se puede pagar. Si querés atenderte, reservá un turno nuevo.' },
+  en_revision: { titulo: 'Tu pago está en revisión', texto: 'Mercado Pago está revisando el pago de este turno. Te avisamos cuando se acredite.' },
+  sin_cargo: { titulo: 'Este turno no tiene un monto a cobrar', texto: 'No hace falta hacer nada. Lo vas a ver en tus turnos.' },
 }
 
 export default function PagarTurno({ profile }) {

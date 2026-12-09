@@ -435,7 +435,9 @@ export function pagoPendienteTurno(c: ConsultaBase & { saludo: string }): Sent {
 
   const body = [
     p(`Hola <strong style="color:${C.ink}">${esc(c.saludo)}</strong>, completá el pago de tu turno con ${esc(c.professionalName)}${esc(cuando)} para confirmarlo.`),
-    panel([...filasDeConsulta(c), ...filasDePago(c)], accent),
+    // Sin el monto: con el beneficio de socio se paga menos que el precio de
+    // lista, y el importe final lo muestra la pantalla de pago.
+    panel(filasDeConsulta(c), accent),
     note('El turno queda confirmado cuando se acredita el pago. Si no vas a poder asistir, podés cancelarlo desde la app.', accent),
     button(`${APP_URL}/paciente/pagar/${c.id}`, 'Completar el pago', accent),
   ].join('')
