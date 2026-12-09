@@ -122,6 +122,8 @@ test('un turno sin pagar no avisa ni se confirma (migración 262)', { skip: !TOK
 
         -- (e) el pago se aprueba (lo que hace mp-payment con la service key)
         perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+        -- Primero una tarjeta rechazada (reintento): rejected → paid tampoco duplica avisos.
+        update consultations set payment_status = 'rejected' where id = vid;
         update consultations set payment_status = 'paid', paid_at = now(), status = 'confirmed' where id = vid;
         select status, mail_reserva_enviado_at, pro_avisado_nueva_at into st, m, p from consultations where id = vid;
         r := r || 'e_status=' || st || ';e_marcas=' || (m is not null and p is not null)::text || ';';

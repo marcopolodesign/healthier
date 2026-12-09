@@ -475,10 +475,36 @@ serve(async (req: Request) => {
         consUpdate.paid_at = payment.date_approved;
       }
 
-      const { error: consUpdateErr } = await supabase
-        .from("consultations")
-        .update(consUpdate)
-        .eq("id", entityId);
+      // Un aviso que NO es de pago aprobado (pendiente, rechazado) nunca baja
+      // un turno que ya quedó pago, ni lo mueve si viene de un intento viejo:
+      // con `pending_payment` el turno vuelve a ser cobrable (migración 262),
+      // así que pisarlo permitiría un segundo cobro. Mismo criterio que el
+      // pedido de farmacia de arriba: manda el último pago.
+      let escribir = true;
+      if (consultationStatus === "pending_payment" || consultationStatus === "rejected") {
+        if (existingPaymentRow?.id) {
+          const { data: ultimo } = await supabase
+            .from("payments")
+            .select("id")
+            .eq("consultation_id", entityId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (ultimo?.id && ultimo.id !== existingPaymentRow.id) escribir = false;
+        }
+      }
+      const { error: consUpdateErr } = !escribir
+        ? { error: null }
+        : (consultationStatus === "pending_payment" || consultationStatus === "rejected")
+          ? await supabase
+              .from("consultations")
+              .update(consUpdate)
+              .eq("id", entityId)
+              .not("payment_status", "in", "(paid,exempt,refunded)")
+          : await supabase
+              .from("consultations")
+              .update(consUpdate)
+              .eq("id", entityId);
 
       if (consUpdateErr) {
         console.error("mp-webhook: consultations update error:", consUpdateErr);
