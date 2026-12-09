@@ -311,14 +311,20 @@ export default function ProfessionalDashboard({ profile }) {
     return d > new Date()
   }).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))
 
+  // Un turno se confirma a mano sólo si ya está pago (o bonificado); si no,
+  // lo confirma el cobro. Mismo criterio que el trigger de la migración 262.
+  const turnoPago = (c) => ['paid', 'exempt', 'in_process'].includes(c.paymentStatus)
+
   async function handleConfirm(id) {
     setConfirmingId(id)
     try {
       await consultationsService.updateStatus(id, 'confirmed')
       setConsultations(prev => prev.map(c => c.id === id ? { ...c, status: 'confirmed' } : c))
       toast.success('Turno confirmado')
-    } catch {
-      toast.error('Error al confirmar')
+    } catch (err) {
+      // La base no deja confirmar un turno sin pagar (migración 262) y lo
+      // explica en castellano: se muestra tal cual.
+      toast.error(err?.message || 'Error al confirmar')
     } finally {
       setConfirmingId(null)
     }
@@ -1000,14 +1006,22 @@ export default function ProfessionalDashboard({ profile }) {
                     >
                       {busy ? <CircleNotch className="h-4 w-4 text-red-500 animate-spin" /> : <X className="h-4 w-4 text-red-500" />}
                     </button>
-                    <button
-                      onClick={() => handleConfirm(c.id)}
-                      disabled={busy}
-                      className="h-8 w-8 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center justify-center transition-colors disabled:opacity-40"
-                      title="Confirmar"
-                    >
-                      {busy ? <CircleNotch className="h-4 w-4 text-emerald-600 animate-spin" /> : <CheckCircle className="h-4 w-4 text-emerald-600" />}
-                    </button>
+                    {turnoPago(c) ? (
+                      <button
+                        onClick={() => handleConfirm(c.id)}
+                        disabled={busy}
+                        className="h-8 w-8 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center justify-center transition-colors disabled:opacity-40"
+                        title="Confirmar"
+                      >
+                        {busy ? <CircleNotch className="h-4 w-4 text-emerald-600 animate-spin" /> : <CheckCircle className="h-4 w-4 text-emerald-600" />}
+                      </button>
+                    ) : (
+                      // Sin pagar no se confirma: se confirma solo cuando el
+                      // paciente paga (la base lo exige, migración 262).
+                      <span className="text-xs font-medium text-amber-800" title="Se confirma solo cuando el paciente paga">
+                        Sin pagar
+                      </span>
+                    )}
                   </div>
                 </div>
               )

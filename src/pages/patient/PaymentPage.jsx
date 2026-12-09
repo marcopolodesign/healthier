@@ -244,9 +244,8 @@ export default function PaymentPage({ profile }) {
     let chargeInfo = null
     let cobrando = false
     try {
-      const id = await ensureConsultation()
-
       if (chargeAmount === 0) {
+        const id = await ensureConsultation()
         chargeInfo = { paymentMethodId: 'credits' }
         cobrando = true
         const { data, error } = await mpService.createPayment({ consultationId: id, useCredits: true, description })
@@ -255,7 +254,11 @@ export default function PaymentPage({ profile }) {
         return
       }
 
+      // La tarjeta (y el CVV) se resuelven ANTES de crear el turno: si falta
+      // algo, no queda una reserva sin pagar a nombre del paciente (migración 262).
       chargeInfo = await cardSelectorRef.current?.getSavedCardCharge()
+      if (!chargeInfo) throw new Error('Elegí una tarjeta para poder pagar.')
+      const id = await ensureConsultation()
       const paymentType = getPaymentMethod(chargeInfo)
       track('add_payment_info', { payment_type: paymentType, value: chargeAmount, currency: 'ARS', flow: 'paciente' })
       cobrando = true
