@@ -26,6 +26,18 @@
  * POST /mp-connect  { action: "disconnect" }       Authorization: Bearer <JWT>
  *   Desconecta la cuenta del dueño del JWT (nunca la de un id del body).
  *
+ * Intentos (migración 270, 2026-12-09): cada `authorize` anota una fila en
+ *   mp_conexion_intentos (origen web / app_ios / app_android) y el callback la
+ *   cierra como 'conectado' o 'error'. La que sigue 'iniciado' pasada la hora
+ *   del state es "sin vuelta": MP nunca devolvió al profesional. El super admin
+ *   la ve en Profesionales.
+ *
+ * Vuelta a la app: si el authorize pide `vuelta: "app"` (lo manda la web cuando
+ *   corre dentro del WebView de una app que abre MP en una pestaña integrada),
+ *   el callback termina en healthier://mp-conectado?... en vez del dashboard web,
+ *   y esa pestaña se cierra sola. El destino sale de la fila del intento, nunca
+ *   de la URL: sólo hay dos destinos posibles y los dos son nuestros.
+ *
  * `verify_jwt = false` en supabase/config.toml (el callback llega sin JWT):
  * cada acción valida su propia autenticación acá adentro.
  */
@@ -54,6 +66,61 @@ const REDIRECT_URI = Deno.env.get("MP_REDIRECT_URI")!; // e.g. https://aixjejdoo
 const APP_URL = Deno.env.get("APP_URL") ?? "https://healthier.com.ar"; // fallback
 const MP_WEBHOOK_SECRET = Deno.env.get("MP_WEBHOOK_SECRET")!; // reused pragmatically as the state-signing secret
 
+// Vuelta a la app (scheme `healthier` en mobile/app.json). La pestaña integrada
+// (expo-web-browser openAuthSessionAsync) se cierra al llegar acá.
+const APP_RETURN_URL = "healthier://mp-conectado";
+
+type Vuelta = "web" | "app";
+type Origen = "web" | "app_ios" | "app_android";
+
+/** Desde dónde se tocó "Conectar", por el user agent del fetch de la web. */
+function origenDe(ua: string): Origen {
+  if (ua.includes("; wv)")) return "app_android"; // WebView de Android
+  if (ua.includes("HealthierApp")) return /Android/.test(ua) ? "app_android" : "app_ios";
+  if (/iPhone|iPad/.test(ua) && !ua.includes("Safari/")) return "app_ios"; // WKWebView
+  return "web";
+}
+
+/** Redirect final del callback, según adónde tiene que volver el profesional. */
+function volver(vuelta: Vuelta, params: Record<string, string>): Response {
+  const qs = new URLSearchParams(params).toString();
+  const base = vuelta === "app" ? APP_RETURN_URL : `${APP_URL}/profesional/dashboard`;
+  return Response.redirect(`${base}?${qs}`, 302);
+}
+
+/**
+ * Cierra el último intento abierto del profesional (de las últimas 2 h: el
+ * state vence a la hora) y devuelve adónde tenía que volver. Best-effort: si la
+ * tabla falla, el flujo de conexión sigue igual y vuelve a la web.
+ */
+async function cerrarIntento(
+  professionalId: string,
+  cambios: { estado: "conectado" | "error"; error?: string; mp_user_id?: string }
+): Promise<Vuelta> {
+  try {
+    const db = serviceClient();
+    const desde = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const { data: intento } = await db
+      .from("mp_conexion_intentos")
+      .select("id, vuelta")
+      .eq("professional_id", professionalId)
+      .eq("estado", "iniciado")
+      .gte("iniciado_at", desde)
+      .order("iniciado_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!intento) return "web";
+    await db
+      .from("mp_conexion_intentos")
+      .update({ ...cambios, volvio_at: new Date().toISOString() })
+      .eq("id", intento.id);
+    return intento.vuelta === "app" ? "app" : "web";
+  } catch (e) {
+    console.error("mp-connect: no se pudo cerrar el intento", e);
+    return "web";
+  }
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -66,7 +133,8 @@ serve(async (req: Request) => {
     // URL and the callback is recognized by the presence of code+state.
     let action = url.searchParams.get("action");
     if (!action) {
-      if (url.searchParams.get("code") && url.searchParams.get("state")) {
+      // Vuelta de MP: con code si autorizó, con error (?error=access_denied…) si no.
+      if ((url.searchParams.get("code") || url.searchParams.get("error")) && url.searchParams.get("state")) {
         action = "callback";
       } else if (
         url.searchParams.get("professionalId") ??
@@ -75,9 +143,11 @@ serve(async (req: Request) => {
         action = "authorize"; // links viejos: caen en el 401 / redirect de abajo
       }
     }
+    let pideVueltaApp = url.searchParams.get("vuelta") === "app";
     if (req.method === "POST") {
       const body = await req.json().catch(() => ({} as Record<string, unknown>));
       action = (body as { action?: string }).action ?? action;
+      if ((body as { vuelta?: string }).vuelta === "app") pideVueltaApp = true;
       if (action === "callback") return json({ error: "callback is GET-only" }, 405);
     }
 
@@ -103,6 +173,14 @@ serve(async (req: Request) => {
       if (!pro) return rechazar(403, "Forbidden: sólo un profesional puede conectar su Mercado Pago");
 
       const state = await buildOAuthState("mp-connect", user.id, MP_WEBHOOK_SECRET);
+      const ua = req.headers.get("user-agent") ?? "";
+      const { error: intentoErr } = await serviceClient().from("mp_conexion_intentos").insert({
+        professional_id: user.id,
+        origen: origenDe(ua),
+        vuelta: pideVueltaApp ? "app" : "web",
+        user_agent: ua.slice(0, 400) || null,
+      });
+      if (intentoErr) console.error("mp-connect: no se pudo anotar el intento", intentoErr.message);
       return json({ data: { url: buildMpAuthUrl(MP_CLIENT_ID, REDIRECT_URI, state) }, error: null });
     }
 
@@ -136,8 +214,9 @@ serve(async (req: Request) => {
     if (action === "callback" && req.method === "GET") {
       const code = url.searchParams.get("code");
       const state = url.searchParams.get("state");
+      const mpDenied = url.searchParams.get("error"); // MP volvió sin autorizar
 
-      if (!code || !state) {
+      if (!state || (!code && !mpDenied)) {
         return json({ error: "Missing code or state" }, 400);
       }
 
@@ -149,6 +228,7 @@ serve(async (req: Request) => {
       // "expired" sólo cuenta si es v2 (firma válida): el formato v1 sale
       // "expired" para cualquier propósito y es de un profesional.
       if (pharmacyCheck.ok || (pharmacyCheck.reason === "expired" && state.startsWith("v2."))) {
+        if (!code) return json({ error: "Missing code or state" }, 400); // farmacia: como antes
         const fwd = new URL(`${Deno.env.get("SUPABASE_URL")}/functions/v1/pharmacy-mp-connect`);
         fwd.searchParams.set("code", code);
         fwd.searchParams.set("state", state);
@@ -159,9 +239,26 @@ serve(async (req: Request) => {
       if (!check.ok) {
         console.warn(`mp-connect callback: state ${check.reason}`);
         const mpError = check.reason === "expired" ? "state_expired" : "invalid_state";
-        return Response.redirect(`${APP_URL}/profesional/dashboard?mp_error=${mpError}`, 302);
+        // Un state v2 vencido tiene la firma válida (se chequea antes que el
+        // vencimiento): el id es confiable para cerrar su intento.
+        const partes = state.split(".");
+        if (check.reason === "expired" && partes.length === 4 && partes[0] === "v2") {
+          const vuelta = await cerrarIntento(partes[1], { estado: "error", error: mpError });
+          return volver(vuelta, { mp_error: mpError });
+        }
+        return volver("web", { mp_error: mpError });
       }
       const professionalId = check.entityId;
+
+      if (!code) {
+        // MP devolvió al profesional sin autorizar (canceló o MP lo rechazó).
+        console.warn(`mp-connect callback: MP devolvió error ${mpDenied}`);
+        const vuelta = await cerrarIntento(professionalId, {
+          estado: "error",
+          error: `mp:${String(mpDenied).slice(0, 80)}`,
+        });
+        return volver(vuelta, { mp_error: "mp_denegado" });
+      }
 
       // Exchange authorization code for tokens
       const tokenRes = await fetch(
@@ -182,10 +279,8 @@ serve(async (req: Request) => {
       if (!tokenRes.ok) {
         const errText = await tokenRes.text();
         console.error("MP token exchange failed:", errText);
-        return Response.redirect(
-          `${APP_URL}/profesional/dashboard?mp_error=token_exchange`,
-          302
-        );
+        const vuelta = await cerrarIntento(professionalId, { estado: "error", error: "token_exchange" });
+        return volver(vuelta, { mp_error: "token_exchange" });
       }
 
       const tokenData = (await tokenRes.json()) as {
@@ -267,10 +362,8 @@ serve(async (req: Request) => {
 
       if (upsertErr) {
         console.error("mp_accounts upsert error:", upsertErr);
-        return Response.redirect(
-          `${APP_URL}/profesional/dashboard?mp_error=db_save`,
-          302
-        );
+        const vuelta = await cerrarIntento(professionalId, { estado: "error", error: "db_save" });
+        return volver(vuelta, { mp_error: "db_save" });
       }
 
       const { error: profErr } = await supabase
@@ -285,11 +378,12 @@ serve(async (req: Request) => {
         console.error("professional_profiles.mp_connected update error:", profErr);
       }
 
-      // All good — send back to professional dashboard
-      return Response.redirect(
-        `${APP_URL}/profesional/dashboard?mp_connected=1`,
-        302
-      );
+      // All good — back to the professional dashboard (or the app)
+      const vuelta = await cerrarIntento(professionalId, {
+        estado: "conectado",
+        mp_user_id: String(tokenData.user_id ?? tokenData.collector_id ?? "") || undefined,
+      });
+      return volver(vuelta, { mp_connected: "1" });
     }
 
     // ─── Unknown action ───────────────────────────────────────────────────────

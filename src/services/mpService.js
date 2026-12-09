@@ -14,6 +14,7 @@
 
 import { supabase, toCamelCase } from '../lib/supabase'
 import { callEdgeFunction } from '../lib/edgeFunction'
+import { abreMpEnPestanaDeLaApp } from '../lib/enApp'
 
 // ─── public API ──────────────────────────────────────────────────────────────
 
@@ -314,11 +315,39 @@ export const mpService = {
    */
   async getMpConnectUrl() {
     try {
-      const result = await callEdgeFunction('mp-connect', { action: 'authorize' })
+      // Dentro de una app que abre MP en una pestaña integrada (marca en el
+      // user agent, ver mobile/app/(pro)/web.tsx), el callback vuelve a la app.
+      const body = { action: 'authorize' }
+      if (abreMpEnPestanaDeLaApp()) body.vuelta = 'app'
+      const result = await callEdgeFunction('mp-connect', body)
       if (!result?.url) throw new Error('No recibimos el enlace de Mercado Pago')
       return { data: result.url, error: null }
     } catch (err) {
       return { data: null, error: err.message }
+    }
+  },
+
+  /**
+   * Intentos de conectar Mercado Pago (migración 270) — para el super admin.
+   * Sin `professionalId`: los de los últimos `dias` de todos los profesionales.
+   *
+   * @returns {Promise<{ data: Array, error: string|null }>}
+   */
+  async getIntentosConexion({ professionalId = null, dias = 30, limite = 1000 } = {}) {
+    try {
+      const desde = new Date(Date.now() - dias * 24 * 60 * 60 * 1000).toISOString()
+      let q = supabase
+        .from('mp_conexion_intentos')
+        .select('id, professional_id, origen, vuelta, estado, error, iniciado_at, volvio_at')
+        .gte('iniciado_at', desde)
+        .order('iniciado_at', { ascending: false })
+        .limit(limite)
+      if (professionalId) q = q.eq('professional_id', professionalId)
+      const { data, error } = await q
+      if (error) throw error
+      return { data: data ?? [], error: null }
+    } catch (err) {
+      return { data: [], error: err.message }
     }
   },
 

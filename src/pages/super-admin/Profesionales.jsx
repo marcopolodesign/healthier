@@ -14,6 +14,8 @@ import SignedDocLink from '../../components/SignedDocLink'
 import { professionalService, ON_DEMAND_PRESENCE_TTL_MS } from '../../services/professionalService'
 import { profilesService } from '../../services/profilesService'
 import { paymentsService } from '../../services/paymentsService'
+import { mpService } from '../../services/mpService'
+import { resultadoIntento, RESULTADO_LABEL, RESULTADO_CLASE, ORIGEN_LABEL, errorIntentoLegible } from '../../lib/mpIntentos'
 import { adminService } from '../../services/adminService'
 import { MENSAJE_BAJA } from '../../services/bajaService'
 import { formatSettlementPlazo, formatARS } from '../../lib/format'
@@ -418,6 +420,7 @@ function ProfessionalDrawer({ pro, duplicados = [], generalRate, onClose, onUpda
   // B3 — plazo de acreditación de MP para este profesional. null = sin cargar
   // todavía; { count: 0, ... } = cargado pero sin cobros con el dato.
   const [settlementPlazo, setSettlementPlazo] = useState(null)
+  const [intentosMp, setIntentosMp] = useState([])
 
   // A6 — subida/reemplazo de documentos por el super admin.
   const fileInputRef = useRef(null)
@@ -448,6 +451,7 @@ function ProfessionalDrawer({ pro, duplicados = [], generalRate, onClose, onUpda
         // payments.professional_id es profiles.id, no professional_profiles.id
         // (que es `pro.id`) — por eso va con el id anidado.
         paymentsService.getSettlementPlazo(data.profile.id).then(({ data: plazo }) => setSettlementPlazo(plazo))
+        mpService.getIntentosConexion({ professionalId: data.profile.id, dias: 90, limite: 10 }).then(({ data: filas }) => setIntentosMp(filas))
       }
       setDni(data.profile?.dni ?? '')
       setLicenseType(data.license_type ?? 'MN')
@@ -708,6 +712,23 @@ function ProfessionalDrawer({ pro, duplicados = [], generalRate, onClose, onUpda
                       ? `Retira su plata a los ${formatSettlementPlazo(settlementPlazo)} de cada cobro.`
                       : 'Plazo de acreditación: sin cobros liquidados todavía.'}
                   </p>
+                  {intentosMp.length > 0 && (
+                    <div className="mt-2">
+                      <p className="text-xs text-gray-400 mb-1">Intentos de conexión</p>
+                      <ul className="space-y-0.5">
+                        {intentosMp.map(i => {
+                          const r = resultadoIntento(i)
+                          return (
+                            <li key={i.id} className="text-xs text-gray-600">
+                              {fmtDateTime(i.iniciado_at)} · {ORIGEN_LABEL[i.origen] ?? i.origen} ·{' '}
+                              <span className={RESULTADO_CLASE[r]}>{RESULTADO_LABEL[r]}</span>
+                              {i.error && <span className="text-gray-400"> ({errorIntentoLegible(i.error)})</span>}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1220,6 +1241,8 @@ export default function SuperAdminProfesionales() {
   const [selected, setSelected] = useState(null)
   // Comisión propia de cada profesional (por profiles.id) y la general.
   const [comisiones, setComisiones] = useState({})
+  // Intentos de conectar MP de los últimos 30 días, por profiles.id (migración 270).
+  const [intentosMp, setIntentosMp] = useState({})
   const [generalRate, setGeneralRate] = useState(null)
   const [incluirPrueba] = useIncluirPrueba()
 
@@ -1238,6 +1261,15 @@ export default function SuperAdminProfesionales() {
       if (profResult.error) throw profResult.error
       setProfessionals(profResult.data ?? [])
       comisionService.getComisionesDeProfesionales().then(setComisiones).catch(() => {})
+      mpService.getIntentosConexion({ dias: 30 }).then(({ data: filas }) => {
+        // Por profesional (profiles.id): cuántos intentos y cómo terminó el último.
+        const porPro = {}
+        for (const i of filas) {
+          const acc = porPro[i.professional_id] ?? (porPro[i.professional_id] = { total: 0, ultimo: i })
+          acc.total += 1
+        }
+        setIntentosMp(porPro)
+      })
       paymentsService.getPlatformSettings().then(s => setGeneralRate(s?.commissionRate ?? null)).catch(() => {})
 
       const map = {}
@@ -1494,7 +1526,20 @@ export default function SuperAdminProfesionales() {
                               )}
                             </div>
                           )
-                          : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-600">Sin conectar</span>}
+                          : (
+                            <div className="max-w-[160px]">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-600">Sin conectar</span>
+                              {intentosMp[profileId] && (() => {
+                                const { total, ultimo } = intentosMp[profileId]
+                                const r = resultadoIntento(ultimo)
+                                return (
+                                  <p className="text-[11px] text-gray-400 mt-0.5" title={errorIntentoLegible(ultimo.error) || undefined}>
+                                    {total} {total === 1 ? 'intento' : 'intentos'} · <span className={RESULTADO_CLASE[r]}>{RESULTADO_LABEL[r]}</span> · {ORIGEN_LABEL[ultimo.origen] ?? ultimo.origen}
+                                  </p>
+                                )
+                              })()}
+                            </div>
+                          )}
                       </td>
                       <td className="table-cell">
                         <ComisionBadge actual={comisiones[profileId]} />

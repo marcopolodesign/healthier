@@ -8,6 +8,7 @@ const MP_ERROR_MESSAGES = {
   db_save: 'La autorización salió bien pero no pudimos guardarla. Probá conectar de nuevo.',
   invalid_state: 'No pudimos validar la conexión por seguridad. Iniciá el proceso de nuevo desde este botón.',
   state_expired: 'La autorización de Mercado Pago venció. Volvé a tocar Conectar.',
+  mp_denegado: 'Mercado Pago no completó la autorización. Volvé a tocar Conectar y aceptá el permiso en Mercado Pago.',
   // Un link viejo (pestaña abierta de antes del cambio del 2026-10-23) llegó sin sesión.
   reintentar: 'Actualizamos cómo se conecta Mercado Pago. Volvé a tocar Conectar.',
 }
