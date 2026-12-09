@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
   Calendar, Clock, VideoCamera, MapPin, Star, CaretRight, ArrowLeft, CircleNotch, Check,
-  X, FileText, Ambulance, Sparkle, Warning, ClipboardText, NavigationArrow,
+  X, FileText, Ambulance, Sparkle, Warning, ClipboardText, NavigationArrow, CreditCard,
 } from '@phosphor-icons/react'
 import { consultationsService, perfilDelProfesional } from '../../services/consultationsService'
 import { professionalService } from '../../services/professionalService'
@@ -651,7 +651,13 @@ export default function PatientConsultations({ profile }) {
             && ['confirmed', 'pending'].includes(t.status)
             && t.modality !== 'video'
             && proPerfil?.latitude != null && proPerfil?.longitude != null
-          const hasActions = isUpcomingActive || isInProgressVideo || isClosing || enRevision || puedeIrAlConsultorio || (view === 'past' && t.status === 'completed') || isRefundedCredit || isRefundPending || isRefundRejected
+          // Turno agendado que quedó sin pagar (migración 263): se paga desde
+          // su propia pantalla, sin volver a reservarlo.
+          const debePago = view === 'upcoming'
+            && ['pending_payment', 'rejected'].includes(t.paymentStatus)
+            && ['pending', 'confirmed'].includes(t.status)
+            && !t.isOnDemand
+          const hasActions = debePago || isUpcomingActive || isInProgressVideo || isClosing || enRevision || puedeIrAlConsultorio || (view === 'past' && t.status === 'completed') || isRefundedCredit || isRefundPending || isRefundRejected
           return (
             <div key={t.id} className="bg-bg-secondary rounded-2xl border border-border-default overflow-hidden">
               <div className="flex">
@@ -709,6 +715,11 @@ export default function PatientConsultations({ profile }) {
               {/* Actions row */}
               {hasActions && (
                 <div className="border-t border-border-default flex">
+                  {debePago && (
+                    <button onClick={() => navigate(`/paciente/pagar/${t.id}`)} className="flex-1 py-3 text-[13px] font-semibold text-brand flex items-center justify-center gap-1.5 hover:bg-brand-muted transition-colors">
+                      <CreditCard className="w-4 h-4" /> Completar pago
+                    </button>
+                  )}
                   {view === 'upcoming' && ['confirmed', 'in_progress'].includes(t.status) && t.modality === 'video' && (
                     <button onClick={() => navigate(`/paciente/videollamada/${t.id}`)} className="flex-1 py-3 text-[13px] font-semibold text-brand flex items-center justify-center gap-1.5 hover:bg-brand-muted transition-colors">
                       <VideoCamera className="w-4 h-4" /> Entrar a Sala

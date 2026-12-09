@@ -897,7 +897,7 @@ Deno.serve(async (req) => {
     // --- 1. Load + validate the consultation ---
     const { data: consultation, error: consErr } = await serviceSupabase
       .from('consultations')
-      .select('id, patient_id, professional_id, status, payment_status, price_at_booking')
+      .select('id, patient_id, professional_id, status, payment_status, price_at_booking, scheduled_at, is_on_demand')
       .eq('id', consultationId)
       .single()
 
@@ -922,6 +922,27 @@ Deno.serve(async (req) => {
         JSON.stringify({ data: null, error: `Consultation is not payable (payment_status=${consultation.payment_status})` }),
         { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
+    }
+
+    // Un turno agendado se puede pagar después de reservado (migración 263,
+    // `/paciente/pagar/:id`), pero no si ya está cancelado o si su horario ya
+    // pasó: cobrar eso sería cobrar un turno que no va a ocurrir. "Vencido" =
+    // más de 15 minutos después del horario, mismo criterio que
+    // `estado_de_pago_turno()` en la base. La consulta inmediata no entra acá.
+    if (!consultation.is_on_demand) {
+      if (['cancelled', 'rejected', 'no_show', 'completed'].includes(consultation.status)) {
+        return new Response(
+          JSON.stringify({ data: null, error: 'Este turno está cancelado.' }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+      const inicio = consultation.scheduled_at ? Date.parse(consultation.scheduled_at) : NaN
+      if (Number.isFinite(inicio) && inicio < Date.now() - 15 * 60 * 1000) {
+        return new Response(
+          JSON.stringify({ data: null, error: 'El horario de este turno ya pasó.' }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
     }
 
     // --- 2. Amount comes ONLY from the DB ---

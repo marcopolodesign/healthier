@@ -358,6 +358,20 @@ Deno.serve(async (req) => {
         ])
       }
 
+      // Migración 263: el profesional pidió completar el pago de un turno.
+      // `userId` es a quién le sale (el paciente o quien gestiona el turno).
+      case 'pagar-turno': {
+        const c = await requiereConsulta(sb, body.consultationId)
+        if (!c) return json({ error: 'Consulta no encontrada' }, 404)
+        const destinoId = body.userId ?? c.row.patient_id
+        const destino = await leerPerfil(sb, destinoId)
+        if (!destino) return json({ error: 'Usuario no encontrado' }, 404)
+        const saludo = (destino.full_name ?? '').trim().split(/\s+/)[0] || c.base.patientName
+        return await salida({ consultationId: c.base.id, usuarioId: destinoId }, [
+          { to: destino.email, ...T.pagoPendienteTurno({ ...c.base, saludo }) },
+        ])
+      }
+
       case 'ondemand': {
         const c = await requiereConsulta(sb, body.consultationId)
         if (!c) return json({ error: 'Consulta no encontrada' }, 404)

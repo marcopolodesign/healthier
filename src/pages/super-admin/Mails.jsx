@@ -32,6 +32,7 @@ const TIPOS = {
   'ondemand':          'Consulta inmediata',
   'post-consulta':     'Resumen post-consulta',
   'recordatorio':      'Recordatorio de turno',
+  'pagar-turno':       'Pago pendiente de turno',
   'cancelada':         'Turno cancelado',
   'reprogramada':      'Turno reprogramado',
   'a-revisar':         'Consulta a revisar',

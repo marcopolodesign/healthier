@@ -232,6 +232,29 @@ export const consultationsService = {
     return toCamelCase(data)
   },
 
+  /**
+   * Un turno ya creado, para la pantalla de pago (migración 263). Sólo el
+   * paciente o quien lo gestiona; si no, la base contesta "No encontramos este
+   * turno.". `estado`: 'pagable' | 'pagada' | 'cancelada' | 'vencida'. El
+   * monto que se cobra lo decide `mp-payment`, no este dato.
+   */
+  async paraPagar(consultationId) {
+    const { data, error } = await supabase.rpc('consulta_para_pagar', { p_consulta: consultationId })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * "Enviar para pagar": mail + push al paciente con el link de pago (migración
+   * 263). La base valida que sea su turno, que siga sin pagar y el límite de
+   * envíos; los rechazos vienen en castellano en `error.message`.
+   */
+  async enviarParaPagar(consultationId) {
+    const { data, error } = await supabase.rpc('enviar_para_pagar', { p_consulta: consultationId })
+    if (error) throw error
+    return data
+  },
+
   /** El selector no encontró horarios: avisa al equipo (una vez, lo decide la base). */
   async avisarSinHorarios(consultationId) {
     const { error } = await supabase.rpc('avisar_sin_horarios_para_reprogramar', { p_consultation_id: consultationId })

@@ -180,6 +180,7 @@ export default function ProfessionalDashboard({ profile }) {
   const [mpStatus, setMpStatus] = useState(null)
   const { conectar: conectarMp, conectando: conectandoMp } = useConectarMp(mpService.getMpConnectUrl)
   const [confirmingId, setConfirmingId] = useState(null)
+  const [enviandoPagoId, setEnviandoPagoId] = useState(null)
   const [walkInQueue, setWalkInQueue] = useState([])
   const [claimingId, setClaimingId] = useState(null)
 
@@ -338,6 +339,22 @@ export default function ProfessionalDashboard({ profile }) {
       toast.error(err?.message || 'Error al confirmar')
     } finally {
       setConfirmingId(null)
+    }
+  }
+
+  async function handleEnviarParaPagar(id) {
+    setEnviandoPagoId(id)
+    try {
+      const r = await consultationsService.enviarParaPagar(id)
+      toast.success(r?.restantes > 0
+        ? 'Le enviamos al paciente el link para pagar el turno.'
+        : 'Le enviamos al paciente el link para pagar el turno. Fue el último envío disponible.')
+    } catch (err) {
+      // Los límites (ya pago, cancelado, vencido, cantidad de envíos) los
+      // decide la base y los explica en castellano.
+      toast.error(err?.message || 'No pudimos enviar el link de pago.')
+    } finally {
+      setEnviandoPagoId(null)
     }
   }
 
@@ -1029,9 +1046,20 @@ export default function ProfessionalDashboard({ profile }) {
                     ) : (
                       // Sin pagar no se confirma: se confirma solo cuando el
                       // paciente paga (la base lo exige, migración 262).
-                      <span className="text-xs font-medium text-amber-800" title="Se confirma solo cuando el paciente paga">
-                        Sin pagar
-                      </span>
+                      <div className="flex flex-col items-end gap-0.5">
+                        <span className="text-xs font-medium text-amber-800" title="Se confirma solo cuando el paciente paga">
+                          Sin pagar
+                        </span>
+                        {/* Le manda al paciente el link de pago por mail y push
+                            (migración 263; la base valida y limita los envíos). */}
+                        <button
+                          onClick={() => handleEnviarParaPagar(c.id)}
+                          disabled={enviandoPagoId === c.id}
+                          className="text-xs font-medium text-brand hover:underline disabled:opacity-40"
+                        >
+                          {enviandoPagoId === c.id ? 'Enviando…' : 'Enviar para pagar'}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
