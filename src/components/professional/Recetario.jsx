@@ -30,7 +30,7 @@ const OPCIONES = [
 export default function Recetario({
   patientId, encounterId, ensureEncounter, professionalId, profProfile, bloqueada,
   cobertura, profile, paciente, consultationId, onIssued, onDatosActualizados,
-  onEntryAdded, consultaFecha, consulta, preparada = null,
+  onEntryAdded, consultaFecha, consulta, preparada = null, onPreparadaConsumida,
 }) {
   const [modo, setModo] = useState('medicamentos')
   // "Preparar receta" (pedido de farmacia): siempre a medicamentos.
@@ -79,6 +79,7 @@ export default function Recetario({
           onDatosActualizados={onDatosActualizados}
           bloqueada={bloqueada}
           preparada={preparada}
+          onPreparadaConsumida={onPreparadaConsumida}
         />
       ) : modo === 'certificado' ? (
         <CertificadoCreator
