@@ -20,6 +20,7 @@ import FirmaPad from '../../components/professional/FirmaPad'
 import CambiarCorreo from '../../components/CambiarCorreo'
 import { useEspecialidades } from '../../hooks/useEspecialidades'
 import { useConectarMp } from '../../hooks/useConectarMp'
+import { mensajeErrorMp } from '../../lib/mpErrores'
 
 const MODALITIES = [
   { id: 'virtual',    label: 'Solo virtual',        icon: VideoCamera },
@@ -116,7 +117,7 @@ function buildScheduleSummary(schedules) {
 const VALID_TABS = TABS.map(t => t.id)
 
 export default function Configuracion({ profile }) {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const [tab, setTab] = useState(VALID_TABS.includes(tabParam) ? tabParam : 'horarios')
   const [loading, setLoading] = useState(true)
@@ -161,6 +162,21 @@ export default function Configuracion({ profile }) {
   }
 
   useEffect(() => { loadMpStatus() }, [profile?.id])
+
+  // Vuelta de Mercado Pago dentro de la app: la app recarga esta página con
+  // ?mp_connected=1 o ?mp_error=<código> al cerrarse la pestaña integrada.
+  useEffect(() => {
+    const connected = searchParams.get('mp_connected')
+    const mpError = searchParams.get('mp_error')
+    if (!connected && !mpError) return
+    if (connected === '1') toast.success('Mercado Pago conectado')
+    if (mpError) toast.error(mensajeErrorMp(mpError))
+    const limpio = new URLSearchParams(searchParams)
+    limpio.delete('mp_connected')
+    limpio.delete('mp_error')
+    setSearchParams(limpio, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleMpDisconnect = async () => {
     if (!confirm('¿Desconectar Mercado Pago? No vas a poder recibir nuevos turnos hasta que vuelvas a conectarte.')) return

@@ -19,3 +19,14 @@ export function esWebViewDeLaApp() {
     || (/iPhone|iPad/.test(ua) && !ua.includes('Safari/'))
     || ua.includes('; wv)')
 }
+
+/**
+ * ¿La app que embebe esta página abre Mercado Pago en una pestaña integrada y
+ * vuelve sola (healthier://mp-conectado)? Las versiones de la app que lo hacen
+ * agregan "HealthierMpAuth" al user agent del WebView. Sin la marca (app vieja
+ * o navegador), Mercado Pago vuelve a la web como siempre.
+ */
+export function abreMpEnPestanaDeLaApp() {
+  if (typeof window === 'undefined') return false
+  return (navigator.userAgent || '').includes('HealthierMpAuth')
+}
