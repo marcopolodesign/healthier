@@ -593,6 +593,7 @@ export default function ConsultationDetail({ profile }) {
             consulta={consultation ? { status: consultation.status, started_at: consultation.startedAt ?? null, scheduled_at: consultation.scheduledAt ?? null } : null}
             bloqueada={bloqueada}
             preparada={recetaPreparada}
+            onPreparadaConsumida={() => setRecetaPreparada(null)}
             onIssued={() => clinicalService.getIssuedRecetasByConsultation(consultation.id).then(setRecetas).catch(() => {})}
             // El profesional acaba de cargar el DNI o el sexo que faltaba: hay que
             // volver a leer el paciente y su propio perfil para que el cartel

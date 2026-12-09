@@ -696,7 +696,7 @@ function AddPrescriptionForm({ patientId, encounterId, ensureEncounter, professi
  *   `cobertura` es opcional: con ella, Innovamed además informa si cada
  *   medicamento tiene cobertura para ESE paciente.
  */
-export default function PrescriptionCreator({ patientId, encounterId, ensureEncounter, professionalId, cobertura, profile, profProfile, paciente, consultationId, onIssued, onDatosActualizados, bloqueada = false, preparada = null }) {
+export default function PrescriptionCreator({ patientId, encounterId, ensureEncounter, professionalId, cobertura, profile, profProfile, paciente, consultationId, onIssued, onDatosActualizados, bloqueada = false, preparada = null, onPreparadaConsumida }) {
   const [prescriptions, setPrescriptions] = useState([])
   const [loading, setLoading] = useState(true)
   const [addOpen, setAddOpen] = useState(false)
@@ -774,7 +774,14 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
   useEffect(() => {
     if (!encounterId) { setLoading(false); return }
     clinicalService.getMedicationsByEncounter(encounterId)
-      .then(setPrescriptions)
+      // Se mezcla, no se pisa: la primera receta de una consulta sin encuentro
+      // crea el encuentro al guardarse, y esta lectura puede volver sin la fila
+      // recién insertada. Pisarla dejaba a "Preparar receta" esperando para
+      // siempre una fila que ya no estaba en la lista.
+      .then(filas => setPrescriptions(prev => [
+        ...prev.filter(p => !filas.some(f => f.id === p.id) && (!p.encounter_id || p.encounter_id === encounterId)),
+        ...filas,
+      ]))
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [encounterId])
@@ -803,25 +810,40 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
   const [pasoTotal, setPasoTotal] = useState(0)
   const [formKey, setFormKey] = useState(0)
   const [emitirAlCargar, setEmitirAlCargar] = useState(null)
+  // Cada preparación se usa una sola vez: el padre la limpia al consumirla
+  // (cambiar de pestaña del Recetario remonta este componente) y este ref cubre
+  // el render que pasa hasta que el padre la limpia. Se espera a tener la lista
+  // de la consulta (`loading`) y a saber si puede recetar (`congelada` depende
+  // de un catálogo que carga), si no el chequeo de duplicados no ve lo emitido.
+  const preparadaManejada = useRef(null)
   useEffect(() => {
-    if (!preparada || congelada) return
-    // Lo que ya está en esta consulta (mismo código del vademécum) no se repite.
-    const yaEsta = r => r.catalogo && prescriptions.some(rx =>
-      rx.status === 'active' && rx.rcta_status !== 'anulada' && String(rx.reg_no) === String(r.catalogo.regNo))
-    const nuevos = preparada.renglones.filter(r => !yaEsta(r))
-    if (!nuevos.length) {
-      toast.info('Esos medicamentos ya están en el Recetario de esta consulta.')
+    if (!preparada || loading || congelada || preparadaManejada.current === preparada.id) return
+    preparadaManejada.current = preparada.id
+    onPreparadaConsumida?.()
+    const filasDe = r => r.catalogo
+      ? prescriptions.filter(rx => rx.status === 'active' && rx.rcta_status !== 'anulada'
+          && String(rx.reg_no) === String(r.catalogo.regNo))
+      : []
+    const emitido = r => filasDe(r).some(rx => rx.rcta_status === 'issued')
+    // Lo que ya está guardado pero sin emitir no se vuelve a cargar: se suma
+    // a la emisión final, así "Receta lista" cubre todo el pedido.
+    const pendientes = r => emitido(r) ? [] : filasDe(r).map(rx => rx.id)
+    const aCargar = preparada.renglones.filter(r => !emitido(r) && !pendientes(r).length)
+    const yaCargados = preparada.renglones.flatMap(pendientes)
+    if (!aCargar.length) {
+      toast.info(yaCargados.length
+        ? 'Esos medicamentos ya están cargados en el Recetario: revisalos y emitilos desde la lista.'
+        : 'Esos medicamentos ya tienen receta emitida en esta consulta.')
       return
     }
     autoAbierto.current = true
-    setCola(nuevos.map(r => r.inicial))
-    setListos([])
-    setPasoTotal(nuevos.length)
+    setCola(aCargar.map(r => r.inicial))
+    setListos(yaCargados)
+    setPasoTotal(aCargar.length)
     setFormKey(k => k + 1)
     setAddOpen(true)
-    // Sólo cuando llega una preparación nueva (cada toque del botón trae otro id).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preparada?.id])
+  }, [preparada?.id, loading, congelada])
 
   function guardadoDePreparada(newRx) {
     setPrescriptions(prev => [newRx, ...prev])
@@ -1108,11 +1130,13 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
         </div>
       )}
 
-      {/* Una sola acción para toda la receta, en vez de un botón por renglón:
+      {/* Mientras se revisa un pedido preparado ("i de n") no se ofrece: emitiría
+          sólo una parte; la emisión la hace el último paso, con todo junto.
+          Una sola acción para toda la receta, en vez de un botón por renglón:
           los marcados salen juntos en el MISMO documento. Es la acción principal
           de la pantalla (pedido de Mateo, 2026-07-29): guardar la medicación no
           le entrega nada al paciente, emitir sí. */}
-      {!loading && emitibles.length > 0 && (
+      {!loading && emitibles.length > 0 && !cola.length && (
         <div className="space-y-1.5 pt-1">
           {/* Tratamiento prolongado: recetas posdatadas (Mateo, 2026-10-22).
               Cada una vale 30 días desde su fecha; nunca para controlados. */}
@@ -1209,7 +1233,7 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
           key={formKey}
           inicial={cola[0] ?? null}
           paso={cola.length ? { actual: pasoTotal - cola.length + 1, total: pasoTotal } : null}
-          emitiendo={cola.length > 0 && cargandoFirma}
+          emitiendo={cola.length === 1 && cargandoFirma}
           patientId={patientId}
           encounterId={encounterId}
           ensureEncounter={ensureEncounter}

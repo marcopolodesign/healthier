@@ -12,7 +12,7 @@ import { rctaService } from './rctaService'
 import { capitalizarNombreCatalogo } from '../lib/format'
 import {
   elegirDelVademecum, busquedasPara, concentracionDelVademecum,
-  cantidadEnEnvases, INDICACION_POR_DEFECTO,
+  cantidadEnEnvases, INDICACION_POR_DEFECTO, MAX_ENVASES_POR_RECETA,
 } from '../lib/prepararReceta'
 
 /**
@@ -73,9 +73,11 @@ export const pedidosDeRecetaService = {
     const nombres = [...new Set(pedidos.map(it => it.nombre))]
     // La droga de cada producto (`medication_match`): es lo que mira el
     // servidor para decidir si la receta lo cubre. El catálogo es público.
-    const { data: productos } = nombres.length
+    // Si no se pudo leer, no se preelige nada: sin la droga no se sabe qué
+    // va a aceptar el servidor.
+    const { data: productos, error: errorProductos } = nombres.length
       ? await supabase.from('pharmacy_products').select('name, medication_match').in('name', nombres)
-      : { data: [] }
+      : { data: [], error: null }
     const drogaDe = n => (productos ?? []).find(p => p.name === n && p.medication_match)?.medication_match ?? null
 
     return Promise.all(pedidos.map(async it => {
@@ -91,11 +93,14 @@ export const pedidosDeRecetaService = {
       }
       // Si el vademécum no contestó, se dice eso: no es lo mismo que "no está".
       if (!candidatos.length && error) throw error
-      const m = eleccion.elegido
+      const m = errorProductos ? null : eleccion.elegido
       const comun = { quantity: cantidadEnEnvases(it.cantidad), dosage: INDICACION_POR_DEFECTO }
       return {
         producto: it.nombre,
         catalogo: m,
+        // La receta cubre hasta 3 envases (el tope del servidor): más que eso
+        // queda en 3 y se le avisa al médico.
+        envasesPedidos: Number(it.cantidad) > MAX_ENVASES_POR_RECETA ? Number(it.cantidad) : null,
         inicial: m
           ? {
               ...comun,
