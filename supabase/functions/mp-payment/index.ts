@@ -32,6 +32,9 @@ import { ensureFreshMpToken, PAYMENT_REFRESH_MARGIN_MS } from '../_shared/mpRefr
 import { ensureFreshPharmacyMpToken } from '../_shared/pharmacyMpRefresh.ts'
 import { emergenciaBonificadaEnServidor } from '../_shared/bonificar.ts'
 
+/** Tope de espera de cada llamada a Mercado Pago en el cobro de una consulta. */
+const MP_TIMEOUT_MS = 45_000
+
 /** Cliente de servicio para soltar el cobro en el `finally` (fuera del try). */
 const serviceSupabaseParaSoltar = () => createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -145,6 +148,11 @@ Deno.serve(async (req) => {
   // Turno cuyo cobro está "tomado" por esta llamada (migración 264): se suelta
   // en el `finally`, pase lo que pase.
   let cobroTomado: string | null = null
+  let tokenDeCobro: string | null = null
+  // Si Mercado Pago no contestó el cobro (timeout / red), la toma NO se suelta:
+  // no sabemos si cobró, y otro intento en ese rato podría cobrar dos veces.
+  // Vence sola a los 10 minutos (migración 265), más que el límite de la función.
+  let soltarCobroAlFinal = true
   let liberarReserva: (() => Promise<void>) | null = null
 
   if (req.method === 'OPTIONS') {
@@ -939,7 +947,7 @@ Deno.serve(async (req) => {
     // y MP aprobaba los dos. `tomar_cobro` es atómico; se suelta en el `finally`.
     {
       const { data: tomado, error: tomarErr } = await serviceSupabase
-        .rpc('tomar_cobro', { p_consulta: consultationId })
+        .rpc('tomar_cobro', { p_consulta: consultationId })  // devuelve el token del dueño o null
       if (tomarErr) {
         console.error('mp-payment: tomar_cobro error:', tomarErr.message)
         return new Response(
@@ -949,11 +957,12 @@ Deno.serve(async (req) => {
       }
       if (!tomado) {
         return new Response(
-          JSON.stringify({ data: null, error: 'Ya hay un pago de este turno en curso. Esperá unos segundos.' }),
+          JSON.stringify({ data: null, error: 'Ya hay un pago de este turno en curso. Probá de nuevo en un momento.' }),
           { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         )
       }
       cobroTomado = consultationId
+      tokenDeCobro = String(tomado)
     }
 
     // Un pago que MP todavía está revisando (o ya aprobó) frena un cobro nuevo:
@@ -961,10 +970,11 @@ Deno.serve(async (req) => {
     // que `estado_de_pago_turno()` ('en_revision' / 'pagada'). Se lee DESPUÉS de
     // tomar el cobro, así ve la fila del intento que acaba de terminar.
     //
-    // Excepción, la consulta inmediata: su pre-autorización (capture:false) puede
-    // quedar `pending` en MP y el paciente tiene que poder reintentar con otra
-    // tarjeta. Esa reserva se cancela en MP antes del cobro nuevo (más abajo);
-    // si MP no la deja cancelar, no se cobra.
+    // Un intento `pending` CON id de MP no frena acá: más abajo, antes de
+    // cobrar, se le pregunta a MP su estado real (el aviso puede haberse
+    // perdido). Si MP ya lo rechazó o canceló, se sigue; si lo aprobó, no se
+    // cobra; si sigue en revisión, la consulta inmediata lo cancela (para
+    // reintentar con otra tarjeta) y un turno agendado espera.
     let preautsPendientes: { id: string; mp_payment_id: string }[] = []
     {
       const { data: pagosVivos, error: vivosErr } = await serviceSupabase
@@ -988,7 +998,7 @@ Deno.serve(async (req) => {
         )
       }
       if (vivos.length > 0) {
-        if (!consultation.is_on_demand || vivos.some((p) => !p.mp_payment_id)) {
+        if (vivos.some((p) => !p.mp_payment_id)) {
           return new Response(
             JSON.stringify({ data: null, error: 'Hay un pago de este turno en revisión. Te avisamos cuando se acredite.' }),
             { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -1271,35 +1281,6 @@ Deno.serve(async (req) => {
     }
     const sellerAccessToken = refreshResult.accessToken
 
-    // Consulta inmediata con una pre-autorización anterior en revisión: se
-    // cancela en MP antes de reservar de nuevo, así la tarjeta no queda con dos
-    // reservas. Si MP no la deja cancelar, no se cobra.
-    for (const pre of preautsPendientes) {
-      const cancelRes = await fetch(`${MP_API_BASE}/payments/${pre.mp_payment_id}`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${sellerAccessToken}`,
-          'Content-Type': 'application/json',
-          'X-Idempotency-Key': await sha256Hex(`cancel-pending:${pre.id}:${pre.mp_payment_id}`),
-        },
-        body: JSON.stringify({ status: 'cancelled' }),
-      })
-      const cancelData = await cancelRes.json().catch(() => ({})) as { status?: string }
-      if (!cancelRes.ok || cancelData.status !== 'cancelled') {
-        console.error('mp-payment: no se pudo cancelar la pre-autorización en revisión:', pre.mp_payment_id, JSON.stringify(cancelData))
-        return new Response(
-          JSON.stringify({ data: null, error: 'Hay un pago de este turno en revisión. Te avisamos cuando se acredite.' }),
-          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        )
-      }
-      const { error: preErr } = await serviceSupabase
-        .from('payments')
-        .update({ status: 'cancelled', auth_cancelled_at: new Date().toISOString(), status_detail: 'reintento_con_otra_tarjeta' })
-        .eq('id', pre.id)
-        .eq('status', 'pending')
-      if (preErr) console.error('mp-payment: payments cancel update error:', preErr.message)
-    }
-
     // ── Split flat (decisión de Mateo, 2026-07-29) — tasa por profesional desde la 184 ──
     //
     // Healthier cobra su comisión COMPLETA sobre el bruto. El fee de Mercado
@@ -1443,7 +1424,103 @@ Deno.serve(async (req) => {
       mpPayload.binary_mode = true
     }
 
-    const mpRes = await fetch(`${MP_API_BASE}/payments`, {
+    // ── Antes de cobrar: lo que dice Mercado Pago manda (revisión 6) ─────────
+    const mpJson = async (url: string, init: RequestInit = {}) => {
+      const r = await fetch(url, {
+        ...init,
+        headers: { Authorization: `Bearer ${sellerAccessToken}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+      })
+      return { ok: r.ok, data: await r.json().catch(() => ({})) as Record<string, unknown> }
+    }
+    const resp409 = (error: string) => new Response(
+      JSON.stringify({ data: null, error }),
+      { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    )
+    const ENTREGADO = ['approved', 'authorized']
+    const VIVO = ['pending', 'in_process', 'in_mediation']
+    const resueltos = new Set<string>()
+    try {
+      // 1. Los intentos que la base tiene en revisión: estado real en MP.
+      for (const pre of preautsPendientes) {
+        const { ok, data } = await mpJson(`${MP_API_BASE}/payments/${pre.mp_payment_id}`)
+        const st = ok ? String(data.status ?? '') : ''
+        if (!ok || !st) return resp409('Hay un pago de este turno en revisión. Te avisamos cuando se acredite.')
+        if (ENTREGADO.includes(st)) {
+          console.error('mp-payment: MP ya aprobó un intento que la base tiene pendiente:', pre.mp_payment_id, st)
+          return resp409('Este turno ya está pago.')
+        }
+        if (VIVO.includes(st)) {
+          if (!consultation.is_on_demand) {
+            return resp409('Hay un pago de este turno en revisión. Te avisamos cuando se acredite.')
+          }
+          // Consulta inmediata: se cancela la reserva vieja. La fila se marca
+          // ANTES del PUT para que el aviso de MP la encuentre ya cancelada y no
+          // toque el descuento; si MP no deja, se vuelve atrás.
+          await serviceSupabase.from('payments')
+            .update({ status: 'cancelled', auth_cancelled_at: new Date().toISOString(), status_detail: 'reintento_con_otra_tarjeta' })
+            .eq('id', pre.id).eq('status', 'pending')
+          const c = await mpJson(`${MP_API_BASE}/payments/${pre.mp_payment_id}`, {
+            method: 'PUT',
+            headers: { 'X-Idempotency-Key': await sha256Hex(`cancel-pending:${pre.id}:${pre.mp_payment_id}`) },
+            body: JSON.stringify({ status: 'cancelled' }),
+          })
+          if (!c.ok || c.data.status !== 'cancelled') {
+            console.error('mp-payment: no se pudo cancelar la pre-autorización en revisión:', pre.mp_payment_id, JSON.stringify(c.data))
+            await serviceSupabase.from('payments')
+              .update({ status: 'pending', auth_cancelled_at: null, status_detail: 'cancelacion_fallida' })
+              .eq('id', pre.id).eq('status', 'cancelled')
+            return resp409('Hay un pago de este turno en revisión. Te avisamos cuando se acredite.')
+          }
+        } else {
+          // MP ya lo cerró (rechazado/cancelado/devuelto) y el aviso no llegó.
+          const nuevo = st === 'cancelled' ? 'cancelled' : st === 'refunded' || st === 'charged_back' ? 'refunded' : 'rejected'
+          await serviceSupabase.from('payments')
+            .update({ status: nuevo, status_detail: String(data.status_detail ?? st) })
+            .eq('id', pre.id).eq('status', 'pending')
+        }
+        resueltos.add(pre.mp_payment_id)
+        // El intento viejo deja de contar para el descuento de socio; la reserva
+        // sigue siendo de ESTE cobro, que la cierra al terminar.
+        const { error: qErr } = await serviceSupabase.rpc('quitar_intento_de_descuento', { p_consulta: consultationId, p_mp_payment_id: pre.mp_payment_id })
+        if (qErr) console.error('mp-payment: quitar_intento_de_descuento falló:', qErr.message)
+      }
+
+      // 2. Red de seguridad: cualquier cobro de este turno que MP tenga y la
+      // base no (fila que no se llegó a escribir, cobro sin respuesta).
+      const busqueda = await mpJson(`${MP_API_BASE}/payments/search?external_reference=${encodeURIComponent(consultationId)}&sort=date_created&criteria=desc&limit=50`)
+      if (!busqueda.ok) {
+        console.error('mp-payment: búsqueda de pagos en MP falló:', JSON.stringify(busqueda.data))
+        return new Response(
+          JSON.stringify({ data: null, error: 'No pudimos verificar los pagos de este turno. Probá de nuevo.' }),
+          { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+      const enMp = (busqueda.data.results as { id: number; status: string }[] | undefined) ?? []
+      for (const pm of enMp) {
+        if (resueltos.has(String(pm.id))) continue
+        if (ENTREGADO.includes(pm.status)) {
+          console.error('mp-payment: MP tiene un cobro de este turno que la base no registra:', pm.id, pm.status)
+          return resp409('Este turno ya está pago.')
+        }
+        if (VIVO.includes(pm.status)) {
+          return resp409('Hay un pago de este turno en revisión. Te avisamos cuando se acredite.')
+        }
+      }
+    } catch (e) {
+      console.error('mp-payment: Mercado Pago no respondió al verificar pagos previos:', e)
+      return new Response(
+        JSON.stringify({ data: null, error: 'Mercado Pago no respondió. Probá de nuevo en un momento.' }),
+        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // El cobro en sí. Si MP no contesta, no sabemos si cobró: la toma queda
+    // puesta (vence a los 10 min) y la próxima vez la búsqueda de arriba lo ve.
+    let mpRes: Response
+    try {
+      mpRes = await fetch(`${MP_API_BASE}/payments`, {
+      signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${sellerAccessToken}`,
@@ -1458,6 +1535,14 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify(mpPayload),
     })
+    } catch (e) {
+      soltarCobroAlFinal = false
+      console.error('mp-payment: Mercado Pago no respondió el cobro:', consultationId, e)
+      return new Response(
+        JSON.stringify({ data: null, error: 'No pudimos confirmar el pago con Mercado Pago. Revisá tus turnos en unos minutos antes de volver a intentar.' }),
+        { status: 504, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
 
     const mpData = await mpRes.json() as {
       id?: number
@@ -1534,6 +1619,39 @@ Deno.serve(async (req) => {
       collector_id: account.mp_user_id,
       ...(paymentsStatus === 'authorized' ? { authorized_at: new Date().toISOString() } : {}),
     })
+
+    // Consulta inmediata cancelada mientras se reservaba (el paciente abandonó,
+    // venció, la canceló el profesional): no queda plata retenida sobre una
+    // consulta cancelada. Se libera en MP en el acto.
+    if (paymentsStatus === 'authorized' && consultation.is_on_demand) {
+      const { data: ahora } = await serviceSupabase
+        .from('consultations').select('status').eq('id', consultationId).maybeSingle()
+      if (ahora?.status === 'cancelled') {
+        const liberar = await fetch(`${MP_API_BASE}/payments/${mpPaymentId}`, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${sellerAccessToken}`,
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': await sha256Hex(`cancel-auth:${paymentId}:${mpPaymentId}`),
+          },
+          body: JSON.stringify({ status: 'cancelled' }),
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+        }).catch((e) => { console.error('mp-payment: liberar reserva de consulta cancelada:', e); return null })
+        if (liberar?.ok) {
+          await serviceSupabase.from('payments')
+            .update({ status: 'cancelled', auth_cancelled_at: new Date().toISOString(), status_detail: 'consulta_cancelada' })
+            .eq('id', paymentId)
+          await cerrarReserva('liberado', paymentId, mpPaymentId)
+        } else {
+          console.error('mp-payment: quedó una reserva sobre una consulta cancelada:', consultationId, mpPaymentId)
+          await cerrarReserva('aplicado', paymentId, mpPaymentId)
+        }
+        return new Response(
+          JSON.stringify({ data: null, error: 'La consulta se canceló. No se te cobró nada.' }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+    }
 
     // El descuento queda usado si MP aprobó o reservó; si rechazó, vuelve a
     // estar disponible (salvo otro intento pendiente). Pendiente de revisión:
@@ -1619,8 +1737,8 @@ Deno.serve(async (req) => {
     )
   } finally {
     if (reservaSinCerrar && liberarReserva) await liberarReserva()
-    if (cobroTomado) {
-      const { error } = await serviceSupabaseParaSoltar().rpc('soltar_cobro', { p_consulta: cobroTomado })
+    if (cobroTomado && tokenDeCobro && soltarCobroAlFinal) {
+      const { error } = await serviceSupabaseParaSoltar().rpc('soltar_cobro', { p_consulta: cobroTomado, p_token: tokenDeCobro })
       if (error) console.error('mp-payment: soltar_cobro error:', error.message)
     }
   }

@@ -80,6 +80,13 @@ function mapMpStatus(mpStatus: string, currentStatus: string | null): MpStatusMa
     return { consultationStatus: null, paymentsStatus: "approved", skip: true };
   }
 
+  // Un intento que cancelamos nosotros (reintento de una consulta inmediata,
+  // cancel-auth, consulta cancelada): un aviso que llega después y no es un
+  // cobro no lo revive ni toca el descuento — eso lo cerró quien lo canceló.
+  if (currentStatus === "cancelled" && mpStatus !== "approved" && mpStatus !== "authorized") {
+    return { consultationStatus: null, paymentsStatus: "cancelled", skip: true };
+  }
+
   switch (mpStatus) {
     case "approved":
       return { consultationStatus: "paid", paymentsStatus: "approved" };
@@ -89,11 +96,6 @@ function mapMpStatus(mpStatus: string, currentStatus: string | null): MpStatusMa
     case "cancelled":
       // A pre-authorization that gets cancelled is a clean release, not a
       // decline — never mark it "rejected" (SECCIÓN C3).
-      // Ya la cancelamos nosotros (reintento de una consulta inmediata con una
-      // reserva en revisión, o cancel-auth): el aviso de MP no cambia nada.
-      if (currentStatus === "cancelled") {
-        return { consultationStatus: null, paymentsStatus: "cancelled", skip: true };
-      }
       if (currentStatus === "authorized") {
         return { consultationStatus: "pending_payment", paymentsStatus: "cancelled" };
       }

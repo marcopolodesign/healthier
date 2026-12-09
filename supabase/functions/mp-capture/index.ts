@@ -68,6 +68,7 @@
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { puedeActuarComo } from "../_shared/familia.ts";
+import { cerrarDescuentoPorConsulta } from "../_shared/descuentoSocio.ts";
 import { ensureFreshMpToken, PAYMENT_REFRESH_MARGIN_MS, type MpAccountRow } from "../_shared/mpRefresh.ts";
 import { ensureFreshPharmacyMpToken } from "../_shared/pharmacyMpRefresh.ts";
 
@@ -285,6 +286,13 @@ async function cancelAuthorizedPayment(
     .update({ status: "cancelled", auth_cancelled_at: now })
     .eq("id", payment.id);
   if (paymentUpdateErr) console.error("mp-capture: payments update error:", paymentUpdateErr.message);
+
+  // El descuento de socio de este intento se libera acá: el aviso de MP de
+  // esta cancelación encuentra la fila ya cancelada y no hace nada.
+  const { error: descErr } = await cerrarDescuentoPorConsulta(
+    supabase, consultationId, "cancelled", String(payment.mp_payment_id), payment.id,
+  );
+  if (descErr) console.error("mp-capture: no se pudo liberar el descuento de socio:", descErr);
 
   const { error: consUpdateErr } = await supabase
     .from("consultations")
@@ -1196,6 +1204,16 @@ Deno.serve(async (req) => {
         return jsonResponse({ data: null, error: "Forbidden" }, 403);
       }
 
+      // Mismo turno que un cobro en curso (mp-payment): se espera a que termine,
+      // si no un reintento en vuelo puede dejar plata retenida sobre una
+      // consulta que se acaba de cancelar (migración 264/265).
+      const { data: tokenDeCobro, error: tomarErr } = await serviceSupabase
+        .rpc("tomar_cobro", { p_consulta: consultationId });
+      if (tomarErr) return jsonResponse({ data: null, error: "No pudimos cancelar. Probá de nuevo." }, 500);
+      if (!tokenDeCobro) {
+        return jsonResponse({ data: null, error: "Hay un pago de esta consulta en curso. Probá de nuevo en un momento." }, 409);
+      }
+      try {
       const { data: payment, error: paymentErr } = await serviceSupabase
         .from("payments")
         .select("id, mp_payment_id, professional_id, patient_id, status")
@@ -1211,6 +1229,10 @@ Deno.serve(async (req) => {
 
       const result = await cancelAuthorizedPayment(serviceSupabase, payment as PaymentRow, consultationId, Boolean(c.is_on_demand));
       return jsonResponse({ data: result.data, error: result.error }, result.status);
+      } finally {
+        const { error: sErr } = await serviceSupabase.rpc("soltar_cobro", { p_consulta: consultationId, p_token: tokenDeCobro });
+        if (sErr) console.error("mp-capture: soltar_cobro error:", sErr.message);
+      }
     }
 
     // ────────────────────────────────────────────────────────────────────────
