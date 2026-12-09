@@ -317,7 +317,7 @@ export const AVISOS = {
     cuando: 'Un médico de Healthier toma el pedido de receta del paciente.',
     build: (d: Datos): Aviso => ({
       title: 'Un médico tomó tu pedido',
-      body: `${d.professionalName ?? 'Un médico de Healthier'} te va a llamar para hacerte la receta. Hasta que esté lista, no se te cobra.`,
+      body: `${d.professionalName ?? 'Un médico de Healthier'} está haciendo tu receta. Si necesita algún dato, te llama. Hasta que esté lista, no se te cobra.`,
       url: `/paciente/farmacia/pedido/${d.orderId}`,
     }),
   },

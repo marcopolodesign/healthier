@@ -110,7 +110,7 @@ export const FASE_RECETA_CLASS = {
 /** Rótulo y ayuda para el paciente (Inicio, lista de pedidos), con la receta en cuenta. */
 export function estadoParaPaciente(order) {
   const fase = faseDeReceta(order)
-  if (fase === 'esperando_medico') return { label: 'Esperando tu receta', hint: 'Reservado, no cobrado: un médico te va a llamar.' }
+  if (fase === 'esperando_medico') return { label: 'Esperando tu receta', hint: 'Reservado, no cobrado: un médico revisa tu pedido.' }
   if (fase === 'farmacia_revisando' || fase === 'farmacia_confirma') return { label: 'La farmacia revisa tu receta', hint: 'Reservado, no cobrado.' }
   if (fase === 'liberado') return { label: 'No se te cobró nada', hint: 'Se liberó la reserva de tu tarjeta.' }
   return { label: STATUS_PATIENT_LABEL[order?.status], hint: STATUS_PATIENT_HINT[order?.status] }
