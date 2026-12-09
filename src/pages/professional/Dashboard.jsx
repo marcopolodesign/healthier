@@ -262,6 +262,17 @@ export default function ProfessionalDashboard({ profile }) {
           setConsultations(updated)
         }
       )
+      // El turno se crea antes del pago (migración 262): cuando se paga, el
+      // "Sin pagar" tiene que pasar solo a confirmado sin recargar la página.
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'consultations', filter: `professional_id=eq.${profile.id}` },
+        async (payload) => {
+          if (!['paid', 'exempt', 'in_process'].includes(payload.new?.payment_status)) return
+          const updated = await consultationsService.getByProfessional(profile.id)
+          setConsultations(updated)
+        }
+      )
       .subscribe()
 
     walkInQueueService.getWaitingQueue().then(setWalkInQueue).catch(() => {})

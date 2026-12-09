@@ -101,6 +101,19 @@ export default function AppLayout({ profile, profSpecialty }) {
   // Global booking notification — fires on any professional page when a new consultation arrives
   useEffect(() => {
     if (!isProfessional || !profile?.id) return
+    // Una vez por turno: el INSERT ya pago y el UPDATE del pago pueden llegar los dos.
+    const anunciados = new Set()
+    const avisarReserva = async (id) => {
+      if (anunciados.has(id)) return
+      anunciados.add(id)
+      const updated = await consultationsService.getByProfessional(profile.id)
+      const newCons = updated.find(c => c.id === id)
+      const name = newCons?.profiles?.fullName || 'Nuevo paciente'
+      const time = newCons?.scheduledAt
+        ? new Date(newCons.scheduledAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+        : null
+      toast.success(time ? `Nueva reserva de ${name} — ${time}` : `Nueva reserva de ${name}`)
+    }
     const channel = supabase
       .channel(`global-bookings-${profile.id}`)
       .on(
@@ -115,13 +128,23 @@ export default function AppLayout({ profile, profSpecialty }) {
           // "Aceptar", y `PedidosOndemand` ya le avisa qué pasó. Este toast
           // tapaba el aviso de "la tarjeta del paciente fue rechazada".
           if (payload.new.is_on_demand) return
-          const updated = await consultationsService.getByProfessional(profile.id)
-          const newCons = updated.find(c => c.id === payload.new.id)
-          const name = newCons?.profiles?.fullName || 'Nuevo paciente'
-          const time = newCons?.scheduledAt
-            ? new Date(newCons.scheduledAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
-            : null
-          toast.success(time ? `Nueva reserva de ${name} — ${time}` : `Nueva reserva de ${name}`)
+          // Un turno que nace sin pagar todavía no es una reserva (migración
+          // 262): se avisa cuando se paga, en el UPDATE de abajo.
+          if (payload.new.status === 'pending' && payload.new.payment_status === 'pending_payment') return
+          await avisarReserva(payload.new.id)
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'consultations', filter: `professional_id=eq.${profile.id}` },
+        async (payload) => {
+          const n = payload.new
+          if (!n || n.is_on_demand || !['paid', 'exempt'].includes(n.payment_status)) return
+          // Sólo el pago que la convierte en reserva: la marca del aviso de
+          // reserva se escribe en ese mismo momento (migración 262).
+          const marca = n.mail_reserva_enviado_at ? Date.parse(n.mail_reserva_enviado_at) : NaN
+          if (!(Date.now() - marca < 60_000)) return
+          await avisarReserva(n.id)
         }
       )
       .subscribe()

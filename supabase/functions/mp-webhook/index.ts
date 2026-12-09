@@ -100,8 +100,16 @@ function mapMpStatus(mpStatus: string, currentStatus: string | null): MpStatusMa
     case "charged_back":
       return { consultationStatus: "refunded", paymentsStatus: "refunded" };
     default:
-      // in_process, pending, in_mediation, etc.
-      return { consultationStatus: "in_process", paymentsStatus: "pending" };
+      // in_process, pending, in_mediation, etc. — MP TODAVÍA NO DIJO QUE SÍ.
+      // Antes esto escribía `in_process` en la consulta, el mismo valor que
+      // una pre-autorización aprobada: desde la migración 262 eso dispara el
+      // mail "Turno confirmado" y deja confirmar el turno. Mismo criterio que
+      // `mapMpStatus` de mp-payment: sigue `pending_payment` hasta que MP
+      // apruebe o rechace. Una pre-autorización ya concedida no se baja.
+      if (currentStatus === "authorized") {
+        return { consultationStatus: null, paymentsStatus: "authorized", skip: true };
+      }
+      return { consultationStatus: "pending_payment", paymentsStatus: "pending" };
   }
 }
 

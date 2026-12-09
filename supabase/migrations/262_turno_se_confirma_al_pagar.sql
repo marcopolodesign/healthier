@@ -13,10 +13,13 @@
 --    Sin cambios: bonificado (nace `confirmed`/`exempt`), el que agenda el
 --    profesional (nace `confirmed`), consulta inmediata, emergencia y pedido de receta.
 -- 2. La base no deja confirmar (ni empezar) un turno que no está pago:
---    `exigir_pago_para_confirmar`. Service role y super admin pasan (crons,
---    Edge Functions, destrabe manual).
+--    `exigir_pago_para_confirmar`. Service role, admin y super admin pasan
+--    (crons, Edge Functions, destrabe manual).
+-- 3. Al pagar sale UN solo push al profesional ("Nueva consulta reservada"):
+--    `avisar_pago_recibido` no manda además "Te pagaron la consulta" cuando
+--    ese mismo pago es el que convierte el turno en reserva.
 --
--- Control: `node scripts/verificar-turno-sin-pago.mjs <staging>`.
+-- Control: `node --test scripts/test-turno-sin-pago.mjs` (staging).
 
 -- ── 1a. Mail de reserva: no al insertar un turno sin pagar ─────────────────
 create or replace function public.avisar_reserva_por_mail()
@@ -136,7 +139,7 @@ as $function$
 begin
   -- Crons, Edge Functions (`confirmedPatch` de mp-payment) y super admin.
   if auth.uid() is null or auth.role() = 'service_role'
-     or public.get_my_role() = 'super_admin' then
+     or public.get_my_role() in ('admin', 'super_admin') then
     return new;
   end if;
 
@@ -176,3 +179,42 @@ comment on function public.exigir_pago_para_confirmar() is
   'Migración 262: un turno agendado no pasa de pending a confirmed/in_progress (ni nace confirmed por el paciente) sin payment_status paid/exempt/in_process. Service role y super admin pasan.';
 comment on function public.avisar_reserva_al_pagar() is
   'Migración 262: mail de reserva y push pro-consulta-nueva cuando se aprueba el pago de un turno que nació pending/pending_payment.';
+
+-- ── 3. Un solo push al profesional cuando el pago convierte el turno en reserva
+-- `consultations_avisar_pago` (091/152) y `consultations_avisar_reserva_al_pagar`
+-- se disparan con el mismo UPDATE. Si el turno venía `pending`/`pending_payment`
+-- y todavía no se le había avisado la reserva, el aviso es "Nueva consulta
+-- reservada" (lo manda `avisar_reserva_al_pagar`); "Te pagaron" queda para el
+-- turno que el profesional ya conocía (p. ej. el que él agendó).
+create or replace function public.avisar_pago_recibido()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+begin
+  if new.professional_id is null or new.pro_avisado_pago_at is not null then
+    return new;
+  end if;
+
+  -- `mp-capture` también deja `paid`, pero al CERRAR una consulta on-demand:
+  -- ahí "te pagaron" llega tarde y confunde. Sólo se avisa cuando la consulta
+  -- todavía está por delante.
+  if new.status not in ('pending', 'confirmed') then return new; end if;
+
+  -- Migración 262: este pago es el que la convierte en reserva → ya sale
+  -- "Nueva consulta reservada"; no se duplica.
+  if not coalesce(new.is_on_demand, false)
+     and old.status = 'pending'
+     and old.payment_status = 'pending_payment'
+     and old.pro_avisado_nueva_at is null then
+    update public.consultations set pro_avisado_pago_at = now() where id = new.id;
+    return new;
+  end if;
+
+  perform public.enviar_push_tipo(
+    new.professional_id, 'pro-pago-recibido', jsonb_build_object('consultationId', new.id));
+
+  update public.consultations set pro_avisado_pago_at = now() where id = new.id;
+  return new;
+end; $function$;
