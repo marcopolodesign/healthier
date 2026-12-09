@@ -138,18 +138,22 @@ function puntuar(producto, m) {
   const drogas = sinTildes(m.nombreDroga).split(/[+,]/).map(s => s.trim()).filter(Boolean)
   // Genérico: el producto se llama como la droga ("Amoxicilina 500mg x 21").
   // Cualquier marca de esa droga sola sirve; el nombre comercial no cuenta.
-  const generico = drogas.length === 1 && pPal[0] && drogas[0].startsWith(pPal[0])
+  // Sólo si la palabra ES la droga (o un prefijo largo y el nombre es esa sola
+  // palabra): "Ibu Evanol" empieza como "ibuprofeno" y es una marca.
+  const generico = drogas.length === 1 && !!pPal[0] && (
+    pPal[0] === drogas[0]
+    || (pPal.length === 1 && pPal[0].length >= 5 && drogas[0].startsWith(pPal[0])))
   if (!generico && !(cPal[0] && pPal.includes(cPal[0]))) return null
 
   let puntos = 0
   const detalle = {}
 
   if (!generico) {
-    const numerosProducto = new Set(palabras(nombre).filter(w => /^\d+$/.test(w)))
     // Palabras del nombre comercial del vademécum que el producto no dice
-    // ("GRIP", "FORTE", "BIOTIC"): es otro producto de la misma marca.
-    const extra = palabras(m.nombreProducto)
-      .filter(w => !VACIAS.has(w) && !pPal.includes(w) && !numerosProducto.has(w))
+    // ("GRIP", "FORTE", "BIOTIC"): es otro producto de la misma marca. Con el
+    // mismo filtro que el producto (sin unidades, formas ni números: eso lo
+    // miran concentración, forma y envase).
+    const extra = cPal.filter(w => !pPal.includes(w))
     // Palabras del producto que el vademécum no tiene ("DIA", "NOCHE").
     const faltan = pPal.filter(w => !cPal.includes(w) && !sinTildes(m.presentacion).includes(w))
     puntos += 2 * (pPal.length - faltan.length) - 3 * extra.length - 2 * faltan.length
@@ -230,7 +234,14 @@ export function busquedasPara(producto) {
 /** Lo que se le pone a la receta por defecto. El médico lo cambia si quiere. */
 export const INDICACION_POR_DEFECTO = 'Según indicación médica'
 
+/**
+ * Lo más que cubre una receta: el servidor (`farmacia_recetas_de`) sólo lee
+ * "1", "2" o "3" envases; cualquier otra cantidad la toma como 1.
+ */
+export const MAX_ENVASES_POR_RECETA = 3
+
+/** La cantidad del pedido como la escribe la receta, con el tope del servidor. */
 export function cantidadEnEnvases(n) {
-  const k = Math.max(1, parseInt(n, 10) || 1)
+  const k = Math.min(MAX_ENVASES_POR_RECETA, Math.max(1, parseInt(n, 10) || 1))
   return k === 1 ? '1 envase' : `${k} envases`
 }

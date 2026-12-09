@@ -53,6 +53,9 @@ export default function PedidoDeRecetaEnConsulta({ consultationId, onPreparar })
       if (sinElegir.length) {
         toast.info(`No hay una coincidencia única en el vademécum para ${sinElegir.join(', ')}: elegí la presentación de la lista.`)
       }
+      for (const r of renglones.filter(r => r.envasesPedidos)) {
+        toast.warning(`El pedido de ${r.producto} es de ${r.envasesPedidos} envases y una receta cubre hasta 3: quedó cargada con 3.`)
+      }
     } catch (err) {
       toast.error(err?.message || 'No pudimos consultar el vademécum')
     } finally {

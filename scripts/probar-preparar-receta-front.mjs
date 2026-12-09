@@ -3,7 +3,7 @@
 //
 //   node scripts/probar-preparar-receta-front.mjs [base] [carpeta-capturas]
 //   (base por defecto http://localhost:5193 con .env.local apuntando a staging)
-//   SOLO=A o SOLO=B para correr un caso. SOLO_PACIENTE=1 sólo deja un pedido reservado.
+//   SOLO=A, SOLO=B o SOLO=C (2 productos) para correr un caso. SOLO_PACIENTE=1 sólo deja un pedido reservado.
 //
 // A · Acemuk Día/Noche (caso real del pedido 49ca12aa de prod): el paciente pide
 //     receta y reserva; el médico toma el pedido, toca "Preparar receta", el
@@ -78,7 +78,18 @@ async function liberarPendientes(pacienteId) {
 const tomarDelPaciente = page => page.locator('div.rounded-\\[20px\\]', { hasText: 'Paciente Demo' })
   .getByRole('button', { name: 'Tomar' }).last()
 
+/**
+ * Las recetas que emiten estas pruebas (Acemuk Día/Noche, Ibu Evanol 600) se
+ * dan de baja: con una receta vigente la farmacia muestra "Agregar" en vez de
+ * "Pedir receta" y la corrida siguiente no puede pedir receta.
+ */
+async function bajarRecetasDePrueba(pacienteId) {
+  await admin.from('clinical_medications').update({ status: 'cancelled' })
+    .eq('patient_id', pacienteId).eq('status', 'active').in('reg_no', ['44683', '63201'])
+}
+
 async function vaciarCarrito(pacienteId) {
+  await bajarRecetasDePrueba(pacienteId)
   await liberarPendientes(pacienteId)
   const { data } = await admin.from('medication_orders').select('id').eq('patient_id', pacienteId).eq('payment_status', 'no_pagado').eq('status', 'pendiente')
   for (const o of data ?? []) await admin.from('medication_orders').delete().eq('id', o.id)
@@ -160,9 +171,12 @@ async function pacienteReserva(pacienteId, busqueda, prefijo) {
   await vaciarCarrito(pacienteId)
   const page = await nueva()
   await entrarCon(page, PACIENTE)
-  await abrirHoja(page, busqueda)
-  await page.getByRole('button', { name: 'Comprar y pedir receta' }).click()
-  await page.getByRole('button', { name: /Proceder al checkout/ }).waitFor({ timeout: 15000 })
+  // Uno o varios productos: cada uno se suma al mismo carrito (vive en la base).
+  for (const b of [busqueda].flat()) {
+    await abrirHoja(page, b)
+    await page.getByRole('button', { name: 'Comprar y pedir receta' }).click()
+    await page.getByRole('button', { name: /Proceder al checkout/ }).waitFor({ timeout: 15000 })
+  }
   await pagarConTarjetaDePrueba(page, prefijo)
   await page.getByText('Esperando tu receta').waitFor({ timeout: 20000 })
   await page.context().close()
@@ -255,12 +269,64 @@ try {
     const fin = await ultimoPedido(pacienteId)
     ok(/Cobrado/.test(aviso) && fin.payment_status === 'pagado', `B: cobrar → cobrado sin pasar por la farmacia (pago ${fin.payment_status}, estado ${fin.receta_estado})`)
   }
+  if (corre('C')) {
+    // C · Pedido con 2 productos (Acemuk Día/Noche + Ibu Evanol 600): "1 de 2" →
+    // "Guardar y seguir" → "2 de 2" → "Emitir receta" emite los dos juntos.
+    // Después, cambiar de pestaña del Recetario no tiene que volver a abrir el
+    // formulario armado (riesgo de una segunda receta).
+    const desdeC = new Date().toISOString()
+    const pedido = await pacienteReserva(pacienteId, ['acemuk dia', 'ibu evanol 600'], 'C')
+    ok(pedido?.payment_status === 'autorizado', `C: pedido de 2 productos reservado (${pedido?.id?.slice(0, 8)})`)
+    const page = await nueva({ width: 1440, height: 900 })
+    await entrarCon(page, MEDICO)
+    await page.getByRole('link', { name: /Pedidos de receta/ }).first().click()
+    await page.waitForURL(/\/profesional\/pedidos-receta/)
+    await tomarDelPaciente(page).waitFor({ timeout: 15000 })
+    await tomarDelPaciente(page).click()
+    await page.waitForURL(/\/profesional\/consulta\//, { timeout: 20000 })
+    await page.getByText('Pedido de receta de farmacia').waitFor({ timeout: 20000 })
+    await page.getByRole('button', { name: 'Preparar receta' }).click()
+    await page.getByText(/Receta del pedido de farmacia · 1 de 2/).waitFor({ timeout: 30000 })
+    await page.waitForTimeout(1000)
+    await foto(page, 'C-1-paso-1')
+    ok(true, 'C: formulario armado "1 de 2"')
+    await page.getByRole('button', { name: 'Guardar y seguir' }).click()
+    await page.getByText(/Receta del pedido de farmacia · 2 de 2/).waitFor({ timeout: 20000 })
+    await page.waitForTimeout(1000)
+    await foto(page, 'C-2-paso-2')
+    ok(true, 'C: "Guardar y seguir" pasa a "2 de 2"')
+    await page.getByRole('button', { name: 'Emitir receta', exact: true }).click()
+    await page.getByText(/Receta electrónica emitida|Receta emitida con/).first().waitFor({ timeout: 90000 })
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /Receta lista: cobrar/.test(b.textContent) && !b.disabled), null, { timeout: 30000 })
+    await foto(page, 'C-3-emitida')
+    const { data: filas } = await admin.from('clinical_medications').select('reg_no, rcta_status, rcta_prescription_id')
+      .eq('patient_id', pacienteId).eq('status', 'active').gte('created_at', desdeC)
+    const deC = (filas ?? []).filter(f => ['44683', '63201'].includes(String(f.reg_no)))
+    ok(deC.length === 2 && deC.every(f => f.rcta_status === 'issued') && new Set(deC.map(f => f.rcta_prescription_id)).size === 1,
+      `C: los 2 medicamentos emitidos en una sola receta (${deC.map(f => `${f.reg_no}:${f.rcta_status}`).join(', ')})`)
+    // Cambiar de pestaña y volver: el formulario armado no reaparece.
+    await page.getByRole('button', { name: /Estudios/ }).first().click()
+    await page.waitForTimeout(800)
+    await page.getByRole('button', { name: /Medicamentos/ }).first().click()
+    await page.waitForTimeout(2500)
+    ok(!(await page.getByText(/Receta del pedido de farmacia/).isVisible().catch(() => false)),
+      'C: volver a la pestaña Medicamentos no reabre el formulario armado')
+    await foto(page, 'C-4-tras-cambiar-pestana')
+    await page.getByRole('button', { name: /Receta lista: cobrar y enviar a la farmacia/ }).click()
+    const aviso = await page.locator('body').getByText(/La farmacia confirma|Cobrado\. El pedido/).first().textContent({ timeout: 30000 }).catch(() => '')
+    await page.context().close()
+    const fin = await ultimoPedido(pacienteId)
+    ok(!!aviso && ['farmacia_confirma', 'resuelta'].includes(fin.receta_estado),
+      `C: cobrar → ${aviso?.trim().slice(0, 60)} (estado ${fin.receta_estado}, pago ${fin.payment_status})`)
+    await liberarPendientes(pacienteId)
+  }
 } catch (e) {
   console.log(`❌ ${e.message}`)
   if (actual) await foto(actual, 'error').catch(() => {})
   fallas++
 } finally {
   await liberarPendientes(pacienteId).catch(() => {})
+  await bajarRecetasDePrueba(pacienteId).catch(() => {})
   for (const f of restaurar) await f().catch(() => {})
   await browser.close()
 }

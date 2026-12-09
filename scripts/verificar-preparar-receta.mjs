@@ -22,11 +22,11 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   elegirDelVademecum, busquedasPara, recetaCubreExacto, mismaDroga, textoDeReceta,
-  concentraciones, unidadesEnvase, concentracionDelVademecum,
+  concentraciones, unidadesEnvase, concentracionDelVademecum, cantidadEnEnvases,
 } from '../src/lib/prepararReceta.js'
 
 const aca = dirname(fileURLToPath(import.meta.url))
-const foto = n => JSON.parse(readFileSync(join(aca, 'fixtures/vademecum', `${n}.json`), 'utf8'))
+const foto = n => [n].flat().flatMap(x => JSON.parse(readFileSync(join(aca, 'fixtures/vademecum', `${x}.json`), 'utf8')))
 
 let fallas = 0
 const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!cond) fallas++ }
@@ -52,6 +52,11 @@ const CASOS = [
   { nombre: 'Acemuk 600 Mg', droga: 'acemuk', foto: 'acemuk', regNo: null },
   // Otra droga en el producto: nada del vademécum de "acemuk" la tiene.
   { nombre: 'Acemuk Dia/noche Comp Ef X16', droga: 'ibuprofeno', foto: 'acemuk', regNo: null },
+  // "Ibu" es el comienzo de "ibuprofeno" pero es una marca: con otras marcas de
+  // ibuprofeno en la lista (ACTRON 600 x 20) tiene que seguir eligiendo IBU EVANOL…
+  { nombre: 'Ibu Evanol 600mg Cblx20', droga: 'ibuprofeno', foto: ['ibuprofeno', 'ibu_evanol'], regNo: '63201', exacto: true },
+  // …y si IBU EVANOL no está, no preelegir otra marca.
+  { nombre: 'Ibu Evanol 600mg Cblx20', droga: 'ibuprofeno', foto: 'ibuprofeno', regNo: null },
 ]
 
 console.log('— Elección contra la foto del vademécum')
@@ -67,6 +72,12 @@ for (const c of CASOS) {
     ok(exacto === c.exacto, `   ${c.exacto ? 'cubre exacto: se cobra sin pasar por la farmacia' : 'cubre por la droga: lo confirma la farmacia'} (calculado: ${exacto})`)
   }
 }
+
+console.log('— Cantidad (el servidor lee 1 a 3 envases; el resto lo toma como 1)')
+ok(cantidadEnEnvases(1) === '1 envase', 'cantidad 1 → "1 envase"')
+ok(cantidadEnEnvases(3) === '3 envases', 'cantidad 3 → "3 envases"')
+ok(cantidadEnEnvases(5) === '3 envases', 'cantidad 5 → "3 envases" (tope por receta)')
+ok(cantidadEnEnvases(0) === '1 envase', 'cantidad 0 → "1 envase"')
 
 console.log('— Búsquedas')
 ok(busquedasPara({ nombre: 'Acemuk Dia/noche Comp Ef X16', droga: 'acemuk' })[0] === 'acemuk', 'Acemuk → "acemuk"')
