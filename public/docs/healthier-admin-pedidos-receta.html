@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Healthier — Pedidos de receta, guía para administración</title>
+<style>
+@font-face{font-family:'Everett';src:url('../fonts/Everett-Light.woff2') format('woff2');font-weight:300;font-style:normal;font-display:swap}
+@font-face{font-family:'Everett';src:url('../fonts/Everett-Regular.woff2') format('woff2');font-weight:400 600;font-style:normal;font-display:swap}
+@font-face{font-family:'Everett';src:url('../fonts/Everett-RegularItalic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Everett';src:url('../fonts/Everett-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+:root{
+  --sage:#7CB38B;--sage-hover:#5f9470;--sage-muted:rgba(124,179,139,.1);--sage-muted2:rgba(124,179,139,.18);
+  --coral:#E8927C;--lavender:#9B8EC4;--danger:#D9534F;--gold:#E4A853;--sky:#6BAFCF;--green:#6BBF7B;
+  --bg-primary:#F6F5F0;--bg-secondary:#FDFCF9;--surface:#fff;
+  --text-primary:#2D2A26;--text-secondary:#6B6560;--text-tertiary:#A8A29E;
+  --border:#D8D4CE;--border-hover:#C4BFB8;
+  --radius-pill:999px;--radius-card:1.5rem;--radius-card-sm:1rem;
+  --shadow-card:0 1px 4px rgba(45,42,38,.06);--shadow-hover:0 8px 28px rgba(124,179,139,.14);
+  --t:all .36s cubic-bezier(.4,0,.2,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg-primary)}
+body{font-family:'Everett',-apple-system,BlinkMacSystemFont,sans-serif;color:var(--text-primary);-webkit-font-smoothing:antialiased}
+button{all:unset;cursor:pointer}
+
+/* DECK */
+#deck{position:fixed;inset:0;overflow:hidden}
+.slide{
+  position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:4.5rem 2rem 3.5rem;opacity:0;pointer-events:none;
+  transition:opacity .42s cubic-bezier(.4,0,.2,1),transform .42s cubic-bezier(.4,0,.2,1);
+  transform:translateY(20px);overflow:hidden;
+}
+.slide.active{opacity:1;pointer-events:auto;transform:translateY(0)}
+@media(prefers-reduced-motion:reduce){.slide{transition:opacity .15s}}
+.slide-ivory{background:var(--bg-primary)}
+.slide-cream{background:var(--bg-secondary)}
+.slide-white{background:var(--surface)}
+.slide-sage{background:var(--sage);color:#fff}
+.slide-dark{background:#1d1e1a;color:#f9f8f5}
+.slide-rose{background:#FBF2F1}
+
+/* NAV */
+#nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;
+  padding:.75rem 1.5rem;height:52px;background:rgba(246,245,240,.82);backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);transition:background .3s,border-color .3s}
+#brand{font-size:.8rem;font-weight:700;color:var(--sage);letter-spacing:-.01em;min-width:4rem}
+#dots{display:flex;align-items:center;gap:.35rem;flex:1;justify-content:center;flex-wrap:wrap}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--border);transition:var(--t);cursor:pointer}
+.dot.active{background:var(--sage);width:18px;border-radius:3px}
+#counter{font-size:.75rem;font-weight:600;color:var(--text-tertiary);letter-spacing:.04em;min-width:4rem;text-align:right}
+.arrow-btn{position:fixed;top:50%;z-index:99;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.7);backdrop-filter:blur(8px);
+  border:1px solid var(--border);color:var(--text-secondary);transition:var(--t);opacity:.55}
+.arrow-btn:hover{opacity:1;background:#fff;color:var(--text-primary)}
+#btn-prev{left:.75rem}#btn-next{right:.75rem}
+.arrow-btn.hidden{opacity:0;pointer-events:none}
+.progress-bar{position:fixed;bottom:0;left:0;height:2px;background:var(--sage);transition:width .4s cubic-bezier(.4,0,.2,1);z-index:100}
+
+/* LAYOUT */
+.content{width:100%;max-width:880px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:1.3rem;text-align:center}
+.content.wide{max-width:1080px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:center;width:100%;max-width:1000px}
+.two-col.r{direction:rtl}.two-col.r>*{direction:ltr}
+.two-col .txt{display:flex;flex-direction:column;gap:.9rem;text-align:left;align-items:flex-start}
+.two-col .txt h2.st{text-align:left}
+@media(max-width:900px){.two-col{grid-template-columns:1fr;gap:1.2rem}}
+
+/* TYPOGRAPHY */
+.eyebrow{display:inline-flex;align-items:center;gap:.4rem;font-size:.72rem;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;background:var(--sage-muted);color:var(--sage);padding:.3rem .85rem;border-radius:var(--radius-pill)}
+.eyebrow.coral{background:rgba(232,146,124,.12);color:#c2614a}
+.eyebrow.lavender{background:rgba(155,142,196,.12);color:#6d5fa3}
+.eyebrow.gold{background:rgba(228,168,83,.12);color:#9a6c1a}
+.eyebrow.danger{background:rgba(217,83,79,.1);color:#b8433f}
+.eyebrow.onsage{background:rgba(255,255,255,.18);color:#fff}
+.eyebrow.ondark{background:rgba(255,255,255,.1);color:#cfe6d6}
+h1.hero{font-size:clamp(2.2rem,5vw,3.8rem);font-weight:700;line-height:1.1;letter-spacing:-.02em;max-width:18ch}
+h1.hero .a{color:var(--sage)}
+h1.hero .d{color:var(--danger)}
+h2.st{font-size:clamp(1.55rem,3.2vw,2.35rem);font-weight:700;line-height:1.15;letter-spacing:-.02em;max-width:24ch}
+h2.st .a{color:var(--sage)}
+h2.st .ac{color:var(--coral)}
+h2.st .al{color:var(--lavender)}
+h2.st .ag{color:var(--gold)}
+h2.st .ad{color:var(--danger)}
+.lead{font-size:clamp(.88rem,1.55vw,1.02rem);color:var(--text-secondary);line-height:1.6;max-width:56ch}
+.lead strong{color:var(--text-primary);font-weight:600}
+.two-col .lead{max-width:44ch}
+.slide-sage .lead,.slide-dark .lead{color:rgba(255,255,255,.82)}
+.slide-sage .lead strong,.slide-dark .lead strong{color:#fff}
+
+/* SCREENSHOTS */
+.shots{display:flex;gap:1.1rem;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+.shot{display:flex;flex-direction:column;gap:.5rem;align-items:center}
+.shot img{height:52vh;max-height:470px;width:auto;border-radius:20px;border:1px solid var(--border);
+  box-shadow:0 12px 34px rgba(45,42,38,.16);background:#fff;display:block}
+.shot .cap{font-size:.7rem;color:var(--text-tertiary);text-align:center;max-width:24ch;line-height:1.4}
+.shot .cap b{color:var(--text-secondary);font-weight:600;display:block}
+.slide-dark .shot .cap{color:rgba(255,255,255,.5)}
+.slide-dark .shot .cap b{color:rgba(255,255,255,.8)}
+.shots.three .shot img{height:44vh;max-height:400px}
+.shots.four .shot img{height:38vh;max-height:340px}
+.two-col > .shot img{height:56vh;max-height:520px}
+.two-col .shots{flex-wrap:nowrap;gap:.8rem}
+.two-col .shots .shot img{height:42vh;max-height:380px}
+.shot.wide img{height:auto;width:min(720px,84vw);max-height:44vh;object-fit:contain;border-radius:14px}
+.shots.par{gap:1.4rem;align-items:center}
+.shots.par .shot img{height:42vh;max-height:390px}
+.shots.par .shot.wide img{height:auto;width:min(620px,52vw);max-height:34vh}
+
+/* LISTAS */
+.bl{display:flex;flex-direction:column;gap:.5rem;list-style:none;text-align:left}
+.bl li{display:flex;align-items:flex-start;gap:.6rem;font-size:.84rem;color:var(--text-secondary);line-height:1.5}
+.bl .bi{width:20px;height:20px;border-radius:50%;background:var(--sage-muted);display:flex;align-items:center;
+  justify-content:center;color:var(--sage);flex-shrink:0;margin-top:.1rem;font-size:.62rem;font-weight:700}
+.bl .bi.d{background:rgba(217,83,79,.12);color:var(--danger)}
+.bl li strong{color:var(--text-primary);font-weight:600}
+.slide-dark .bl li{color:rgba(255,255,255,.75)}
+.slide-dark .bl li strong{color:#fff}
+.slide-dark .bl .bi{background:rgba(124,179,139,.22);color:var(--sage)}
+
+/* FEATURE GRID */
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem;width:100%;max-width:920px}
+.fg.four{grid-template-columns:repeat(4,1fr)}
+.fg.three{grid-template-columns:repeat(3,1fr)}
+@media(max-width:860px){.fg.four,.fg.three{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.fg.four,.fg.three{grid-template-columns:1fr}}
+.fc{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:1rem 1.15rem;
+  text-align:left;box-shadow:var(--shadow-card);transition:var(--t)}
+.fc:hover{box-shadow:var(--shadow-hover);border-color:rgba(124,179,139,.3);transform:translateY(-2px)}
+.fc h3{font-size:.86rem;font-weight:700;margin-bottom:.25rem}
+.fc p{font-size:.76rem;color:var(--text-secondary);line-height:1.5}
+.fc .n{font-size:.6rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--sage);display:block;margin-bottom:.3rem}
+.fc .n.d{color:var(--danger)}.fc .n.g{color:#9a6c1a}.fc .n.l{color:#6d5fa3}.fc .n.c{color:#c2614a}
+.slide-dark .fc{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12)}
+.slide-dark .fc p{color:rgba(255,255,255,.68)}
+.slide-sage .fc{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+.slide-sage .fc h3{color:#fff}
+.slide-sage .fc p{color:rgba(255,255,255,.8)}
+.slide-sage .fc .n{color:rgba(255,255,255,.75)}
+
+.pill-row{display:flex;flex-wrap:wrap;gap:.45rem;justify-content:center}
+.pill{font-size:.76rem;font-weight:500;padding:.32rem .85rem;border-radius:var(--radius-pill);
+  border:1px solid var(--border);background:var(--surface);color:var(--text-secondary)}
+.hint{font-size:.78rem;color:var(--text-tertiary);margin-top:.6rem}
+
+/* Línea de tiempo */
+.flow{display:flex;align-items:stretch;gap:.55rem;width:100%;max-width:960px;flex-wrap:wrap;justify-content:center}
+.fs{flex:1;min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card-sm);
+  padding:.8rem .95rem;text-align:left;position:relative;box-shadow:var(--shadow-card)}
+.fs .n{font-size:.6rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--sage);display:block;margin-bottom:.28rem}
+.fs .h{font-size:.83rem;font-weight:700;line-height:1.25;display:block;margin-bottom:.2rem}
+.fs .d{font-size:.72rem;color:var(--text-secondary);line-height:1.45}
+.fs .n.d{color:var(--danger)}.fs .n.g{color:#9a6c1a}.fs .n.l{color:#6d5fa3}
+.fs.hot{border-color:rgba(217,83,79,.4);background:rgba(217,83,79,.05)}
+.fs.off{opacity:.6;border-style:dashed}
+.slide-dark .fs{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.13)}
+.slide-dark .fs .d{color:rgba(255,255,255,.66)}
+@media(max-width:760px){.flow{flex-direction:column}}
+
+/* Tabla */
+.tbl{width:100%;max-width:960px;border:1px solid var(--border);border-radius:var(--radius-card-sm);
+  overflow:hidden;background:var(--surface);box-shadow:var(--shadow-card)}
+.tbl .tr{display:grid;grid-template-columns:.85fr 1.2fr 1.2fr 1.3fr;gap:.75rem;padding:.55rem .95rem;text-align:left;align-items:center}
+.tbl .tr+.tr{border-top:1px solid var(--border)}
+.tbl .th{background:var(--sage-muted);font-size:.61rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--sage)}
+.tbl .tr span{font-size:.73rem;color:var(--text-secondary);line-height:1.4}
+.tbl .tr span:first-child{font-weight:700;color:var(--text-primary)}
+.tbl.dos .tr{grid-template-columns:.8fr 1.4fr 1.4fr}
+@media(max-width:760px){.tbl .tr,.tbl.dos .tr{grid-template-columns:1fr 1fr}.tbl .th{display:none}}
+
+/* Aviso */
+.note{display:flex;gap:.7rem;align-items:flex-start;max-width:680px;text-align:left;
+  background:rgba(228,168,83,.09);border:1px solid rgba(228,168,83,.3);border-radius:var(--radius-card-sm);padding:.8rem 1rem}
+.note.d{background:rgba(217,83,79,.07);border-color:rgba(217,83,79,.3)}
+.note .k{font-size:.95rem;flex-shrink:0;line-height:1.4}
+.note p{font-size:.78rem;color:var(--text-secondary);line-height:1.55}
+.note p strong{color:var(--text-primary)}
+.slide-dark .note{background:rgba(228,168,83,.1);border-color:rgba(228,168,83,.28)}
+.slide-dark .note p{color:rgba(255,255,255,.72)}
+.slide-dark .note p strong{color:#fff}
+
+/* Dos columnas etiquetadas */
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:.85rem;width:100%;max-width:920px}
+@media(max-width:760px){.sides{grid-template-columns:1fr}}
+.side{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);
+  padding:1rem 1.15rem;text-align:left;box-shadow:var(--shadow-card)}
+.side .who{font-size:.61rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--sage);display:block;margin-bottom:.5rem}
+.side .who.c{color:#c2614a}.side .who.d{color:var(--danger)}
+.side ul{list-style:none;display:flex;flex-direction:column;gap:.4rem}
+.side li{font-size:.77rem;color:var(--text-secondary);line-height:1.5;padding-left:.85rem;position:relative}
+.side li::before{content:'';position:absolute;left:0;top:.5rem;width:4px;height:4px;border-radius:50%;background:var(--border-hover)}
+.side li strong{color:var(--text-primary);font-weight:600}
+.slide-dark .side{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.13)}
+.slide-dark .side li{color:rgba(255,255,255,.68)}
+.slide-dark .side li strong{color:#fff}
+
+/* ── Agregados de esta versión ── */
+.who-row{display:flex;flex-wrap:wrap;gap:.4rem}
+.two-col .txt .who-row{justify-content:flex-start}
+.role{display:inline-flex;align-items:center;gap:.35rem;font-size:.66rem;font-weight:700;letter-spacing:.04em;
+  padding:.24rem .7rem;border-radius:var(--radius-pill);border:1px solid;white-space:nowrap}
+.role::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.role.pac{color:#4f8a60;border-color:rgba(124,179,139,.45);background:var(--sage-muted)}
+.role.pro{color:#6d5fa3;border-color:rgba(155,142,196,.45);background:rgba(155,142,196,.1)}
+.role.far{color:#c2614a;border-color:rgba(232,146,124,.45);background:rgba(232,146,124,.1)}
+.role.adm{color:#9a6c1a;border-color:rgba(228,168,83,.45);background:rgba(228,168,83,.1)}
+.role.op{color:#2f7196;border-color:rgba(107,175,207,.45);background:rgba(107,175,207,.12)}
+.role.trp{color:#b8433f;border-color:rgba(217,83,79,.4);background:rgba(217,83,79,.08)}
+.role.sys{color:var(--text-secondary);border-color:var(--border);background:var(--surface)}
+.slide-sage .role{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35);color:#fff}
+.shot.web img{height:auto;width:min(780px,86vw);max-height:56vh;object-fit:contain;object-position:top;border-radius:14px}
+.two-col .shot.web img{width:100%;max-height:54vh}
+.shots.par .shot.web img{width:min(560px,48vw);max-height:44vh}
+.two-col.wweb{grid-template-columns:.72fr 1.28fr;max-width:1080px;gap:2rem;padding:0 1.5rem}
+.two-col.wweb .shot.web img{max-height:60vh}
+.content.wide>.shot.web img{max-height:45vh}
+.tbl.tres .tr{grid-template-columns:.8fr 1.1fr 1.1fr 1.2fr}
+/* never list de Felipe (~/Local/brand/gusto.md): sin bordes, sin sombras, sin chip con puntito — 2026-11-30 */
+*,*::before,*::after{box-shadow:none!important}
+.role,.pill,.fc,.fs,.tbl,.note,.side,.qrbox,.shot img,.arrow-btn{border:0!important}
+.role::before{display:none!important}
+.fc:hover{transform:none!important}
+.slide-white .fc,.slide-white .fs,.slide-white .tbl,.slide-white .side,.slide-white .qrbox{background:var(--bg-primary)!important}
+/* En el teléfono las slides largas se scrollean en vez de cortarse */
+@media(max-width:760px){.slide{justify-content:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch}}
+@media(max-width:900px){.two-col.wweb{grid-template-columns:1fr;padding:0}.two-col.wweb .shot.web img{width:88vw;max-height:none}}
+/* Cuadro sinóptico */
+.sin{display:grid;grid-template-columns:auto 22px 1fr;align-items:center;gap:.4rem;width:100%;max-width:1000px;text-align:left}
+.sin .brace{width:22px;height:100%;color:var(--sage);align-self:stretch}
+.sin-root b,.sin-gh b{display:block;font-size:.92rem;font-weight:700;color:var(--text-primary)}
+.sin-root span,.sin-gh span{display:block;font-size:.68rem;color:var(--text-tertiary);margin-top:.15rem}
+.sin-root{padding-right:.3rem;max-width:9rem}
+.sin-groups{display:flex;flex-direction:column;gap:1rem}
+.sin-g{display:grid;grid-template-columns:8.5rem 22px 1fr;align-items:center;gap:.4rem}
+.sin-gh{padding:.6rem .75rem;border-radius:var(--radius-card-sm)}
+.sin-gh.ok{background:var(--sage-muted2)}.sin-gh.res{background:rgba(228,168,83,.14)}
+.sin-items{display:flex;flex-direction:column;gap:.4rem}
+.sin-it{display:grid;grid-template-columns:1.5fr 1fr .85fr;gap:.75rem;align-items:center;background:var(--bg-secondary);border-radius:var(--radius-card-sm);padding:.5rem .85rem}
+.sin-q b{display:block;font-size:.78rem;font-weight:600;color:var(--text-primary)}
+.sin-q span{display:block;font-size:.68rem;color:var(--text-secondary);line-height:1.4}
+.sin-est{font-size:.6rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#9a6c1a}
+.sin-g:first-child .sin-est{color:var(--sage-hover)}
+.sin-acc{font-size:.74rem;font-weight:600;color:#c2614a}
+.sin-acc::before{content:"→ ";color:var(--text-tertiary);font-weight:400}
+@media(max-width:900px){.sin,.sin-g{grid-template-columns:1fr}.sin .brace{display:none}.sin-root{max-width:none}.sin-it{grid-template-columns:1fr}}
+.two-col > .shot img{max-width:100%;object-fit:contain}
+</style>
+</head>
+<body>
+
+<div id="nav">
+  <span id="brand">Healthier</span>
+  <div id="dots"></div>
+  <span id="counter">01 / 21</span>
+</div>
+
+<button class="arrow-btn hidden" id="btn-prev" aria-label="Anterior">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+</button>
+<button class="arrow-btn" id="btn-next" aria-label="Siguiente">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+</button>
+<div class="progress-bar" style="width:4.8%"></div>
+
+<div id="deck">
+<!-- 1 -->
+<section class="slide slide-ivory active" data-slide="1">
+  <div class="content">
+    <span class="eyebrow gold">Administración · Instructivo</span>
+    <h1 class="hero">Pedidos de receta,<br>de punta a <span class="a">punta.</span></h1>
+    <p class="lead">Guía para el equipo de administración de Healthier: cómo se habilita a los médicos que hacen las recetas de la farmacia, qué hace cada uno en el circuito y dónde se controla. Con las pantallas reales de la plataforma.</p>
+    <div class="pill-row">
+      <span class="role adm">Super admin · web</span>
+      <span class="role pro">Médico de Healthier · web y app</span>
+      <span class="role pac">Paciente · web y app</span>
+      <span class="role far">Farmacia · web</span>
+    </div>
+    <p class="hint">→ Navegar con las flechas o la barra espaciadora</p>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide slide-cream" data-slide="2">
+  <div class="content wide">
+    <span class="eyebrow">El circuito</span>
+    <h2 class="st">Del carrito a la farmacia,<br>en cinco <span class="a">pasos.</span></h2>
+    <div class="flow">
+      <div class="fs"><span class="n">01 · Paciente</span><span class="h">Pide la receta</span><span class="d">Compra un producto con receta y elige "Solicitar receta". El pago queda reservado, no cobrado.</span></div>
+      <div class="fs"><span class="n l">02 · Médico</span><span class="h">Toma el pedido</span><span class="d">Le llega un aviso y lo toma desde "Pedidos de receta". Se abre una consulta sin costo.</span></div>
+      <div class="fs"><span class="n l">03 · Médico</span><span class="h">Emite la receta</span><span class="d">"Preparar receta" arma el Recetario con el producto. Revisa y selecciona "Emitir receta".</span></div>
+      <div class="fs"><span class="n l">04 · Médico</span><span class="h">Cobra y envía</span><span class="d">"Receta lista: cobrar y enviar a la farmacia". El servidor valida la receta y cobra.</span></div>
+      <div class="fs"><span class="n" style="color:#c2614a">05 · Farmacia</span><span class="h">Prepara y entrega</span><span class="d">El pedido pasa a Pendiente. Si la receta coincide sólo en la droga, la farmacia confirma la cobertura.</span></div>
+    </div>
+    <div class="note">
+      <span class="k">→</span>
+      <p>La videollamada <strong>no es obligatoria</strong>. El médico llama al paciente sólo si necesita algún dato. Si decide no recetar, selecciona <strong>No corresponde recetar</strong>: el pedido se cancela y no se cobra.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide slide-white" data-slide="3">
+  <div class="content wide">
+    <span class="eyebrow">Roles</span>
+    <h2 class="st">Quién hace<br><span class="a">qué.</span></h2>
+    <div class="fg four">
+      <div class="fc"><span class="n g">Super admin</span><h3>Habilita y controla</h3><p>Marca qué profesionales son <strong>Médico de Healthier</strong> y sigue los pedidos reservados desde Farmacia.</p></div>
+      <div class="fc"><span class="n l">Médico de Healthier</span><h3>Hace la receta</h3><p>Toma el pedido, emite la receta y la cobra, o indica que no corresponde recetar.</p></div>
+      <div class="fc"><span class="n">Paciente</span><h3>Pide y espera</h3><p>Ve quién tomó su pedido y recibe un aviso en cada cambio. Sólo se le cobra con la receta emitida.</p></div>
+      <div class="fc"><span class="n c">Farmacia</span><h3>Confirma y entrega</h3><p>Confirma la cobertura cuando la receta no coincide exacto y prepara el pedido cobrado.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide slide-sage" data-slide="4">
+  <div class="content">
+    <span class="eyebrow onsage">Parte 01 · Super admin</span>
+    <h2 class="st">Habilitar a los médicos<br>que hacen las recetas.</h2>
+    <p class="lead">Sólo atienden los pedidos los profesionales marcados como <strong>Médico de Healthier</strong>. La marca la pone y la quita únicamente el super admin.</p>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide slide-white" data-slide="5">
+  <div class="two-col wweb">
+    <div class="txt">
+      <div class="who-row"><span class="role adm">Super admin · Profesionales</span></div>
+      <h2 class="st">Encontrar<br>al <span class="ag">profesional.</span></h2>
+      <p class="lead">Desde el menú lateral, <strong>Profesionales</strong>.</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span>Buscar por nombre o filtrar por <strong>Verificados</strong>: sólo un profesional verificado puede recibir pedidos.</span></li>
+        <li><span class="bi">2</span><span>Los habilitados llevan la etiqueta <strong>Médico Healthier</strong> junto al nombre.</span></li>
+        <li><span class="bi">3</span><span>Seleccionar la fila para abrir el legajo.</span></li>
+      </ul>
+    </div>
+    <div class="shot web"><img src="screenshots-admin-pedidos-receta/ap-01-profesionales.jpg" alt="Lista de profesionales del super admin"><span class="cap"><b>Profesionales</b>Etiqueta "Médico Healthier" en la lista</span></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide slide-cream" data-slide="6">
+  <div class="two-col">
+    <div class="txt">
+      <div class="who-row"><span class="role adm">Super admin · Legajo</span></div>
+      <h2 class="st">Activar<br><span class="ag">Médico de Healthier.</span></h2>
+      <p class="lead">En el legajo del profesional, el interruptor <strong>Médico de Healthier</strong>: "Hace las recetas de los pedidos de farmacia".</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span>Activarlo. Aparece la confirmación <strong>"Ahora atiende los pedidos de receta"</strong>.</span></li>
+        <li><span class="bi">2</span><span>Desde ese momento recibe los avisos de pedidos nuevos y ve <strong>Pedidos de receta</strong> en su menú.</span></li>
+        <li><span class="bi">3</span><span>Para retirarlo, desactivar el mismo interruptor: "Ya no atiende pedidos de receta".</span></li>
+        <li><span class="bi d">!</span><span>Si el profesional no está verificado, el interruptor lo indica y no recibe pedidos hasta que se lo verifique.</span></li>
+      </ul>
+    </div>
+    <div class="shot"><img src="screenshots-admin-pedidos-receta/ap-02-medico-healthier.jpg" alt="Interruptor Médico de Healthier en el legajo"><span class="cap"><b>Legajo del profesional</b>Interruptor "Médico de Healthier"</span></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide slide-white" data-slide="7">
+  <div class="content wide">
+    <span class="eyebrow gold">Requisitos</span>
+    <h2 class="st">Lo que tiene que estar cargado<br>para emitir una <span class="ag">receta.</span></h2>
+    <div class="tbl dos">
+      <div class="tr th"><span>Dato</span><span>Dónde se carga</span><span>Si falta</span></div>
+      <div class="tr"><span>Verificación</span><span>Legajo del profesional (super admin).</span><span>No recibe pedidos aunque tenga la marca.</span></div>
+      <div class="tr"><span>Firma</span><span>Perfil del profesional.</span><span>Al emitir se abre una hoja para firmar o subir una foto, y la emisión continúa.</span></div>
+      <div class="tr"><span>Matrícula y provincia</span><span>Perfil del profesional.</span><span>La receta no se emite. Completarlas en el perfil antes de activarlo.</span></div>
+      <div class="tr"><span>Domicilio de atención</span><span>Perfil del profesional.</span><span>La receta no se emite. Se completa desde el aviso del Recetario.</span></div>
+      <div class="tr"><span>DNI, sexo y fecha de nacimiento del paciente</span><span>Perfil del paciente.</span><span>El médico los carga desde el aviso del Recetario ("Cargarlos yo").</span></div>
+    </div>
+    <div class="note">
+      <span class="k">→</span>
+      <p>Antes de activar a un médico, revisar en su legajo que tenga <strong>firma</strong>, <strong>matrícula con provincia</strong> y <strong>domicilio de atención</strong>. Así la primera receta sale sin demoras.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide slide-sage" data-slide="8">
+  <div class="content">
+    <span class="eyebrow onsage">Parte 02 · Médico de Healthier</span>
+    <h2 class="st">Tomar el pedido<br>y hacer la receta.</h2>
+    <p class="lead">El médico trabaja desde la web o desde la app de Healthier. Las pantallas son las mismas: la app abre la sección web dentro de la aplicación.</p>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide slide-white" data-slide="9">
+  <div class="two-col">
+    <div class="txt">
+      <div class="who-row"><span class="role pro">Dónde le aparece</span></div>
+      <h2 class="st">El aviso<br>y la <span class="al">entrada.</span></h2>
+      <p class="lead">Cuando un paciente pide una receta, todos los médicos de Healthier reciben un aviso en el teléfono.</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span><strong>Web:</strong> menú lateral, <strong>Pedidos de receta</strong>.</span></li>
+        <li><span class="bi">2</span><span><strong>App:</strong> en <strong>Inicio</strong>, la fila "Pedidos de receta" con la cantidad pendiente; también en el menú <strong>Más</strong>.</span></li>
+        <li><span class="bi">3</span><span>La entrada sólo aparece para los profesionales marcados como Médico de Healthier.</span></li>
+      </ul>
+    </div>
+    <div class="shot"><img src="screenshots-admin-pedidos-receta/ap-06-app-menu.jpg" alt="Menú del profesional con Pedidos de receta"><span class="cap"><b>Menú del profesional</b>"Pedidos de receta", primera opción</span></div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide slide-cream" data-slide="10">
+  <div class="two-col wweb">
+    <div class="txt">
+      <div class="who-row"><span class="role pro">Pedidos de receta</span></div>
+      <h2 class="st">Nuevos, tuyos<br>y <span class="al">hoy.</span></h2>
+      <p class="lead">El tablero ordena los pedidos en tres columnas. En el teléfono se ven de a una, con un selector arriba.</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span><strong>Nuevos:</strong> nadie los tomó. Cada tarjeta muestra el paciente, el producto y su <strong>teléfono</strong>, con accesos para llamar o escribir por WhatsApp.</span></li>
+        <li><span class="bi">2</span><span><strong>Tomar:</strong> el pedido pasa a <strong>Tuyos</strong> y se abre la consulta. Si otro médico lo tomó antes, el sistema lo informa.</span></li>
+        <li><span class="bi">3</span><span><strong>Hoy:</strong> lo resuelto en el día, enviado a la farmacia o no recetado con su motivo.</span></li>
+      </ul>
+    </div>
+    <div class="shot web"><img src="screenshots-admin-pedidos-receta/ap-03-tablero.jpg" alt="Tablero de pedidos de receta del médico"><span class="cap"><b>Pedidos de receta</b>Nuevos · Tuyos · Hoy</span></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide slide-white" data-slide="11">
+  <div class="two-col wweb">
+    <div class="txt">
+      <div class="who-row"><span class="role pro">Consulta del pedido</span></div>
+      <h2 class="st">Preparar<br>la <span class="al">receta.</span></h2>
+      <p class="lead">Al tomar el pedido se abre una consulta sin costo con el paciente. Arriba aparece la tarjeta <strong>Pedido de receta de farmacia</strong> con los productos.</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span>Seleccionar <strong>Preparar receta</strong>: busca el producto en el vademécum y deja el Recetario armado.</span></li>
+        <li><span class="bi">→</span><span>La consulta figura como videollamada, pero <strong>no hace falta entrar</strong>. El botón "Acceder a la videollamada" es opcional.</span></li>
+      </ul>
+    </div>
+    <div class="shot web"><img src="screenshots-admin-pedidos-receta/ap-04-consulta.jpg" alt="Consulta con la tarjeta del pedido de receta"><span class="cap"><b>Consulta del pedido</b>"Preparar receta"</span></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="slide slide-cream" data-slide="12">
+  <div class="two-col wweb">
+    <div class="txt">
+      <div class="who-row"><span class="role pro">Recetario</span></div>
+      <h2 class="st">Revisar<br>y <span class="al">emitir.</span></h2>
+      <p class="lead">El Recetario queda completo con el medicamento del vademécum, la concentración, <strong>1 envase</strong> y la dosis <strong>"Según indicación médica"</strong>.</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span>Revisar los datos y ajustar lo que haga falta: dosis, frecuencia, diagnóstico.</span></li>
+        <li><span class="bi">2</span><span>Seleccionar <strong>Emitir receta</strong>. La receta nunca se emite sin que el médico vea el formulario.</span></li>
+        <li><span class="bi d">!</span><span>Si el producto no tiene una coincidencia única en el vademécum, se indica en pantalla: elegir la presentación de la lista.</span></li>
+      </ul>
+    </div>
+    <div class="shot web"><img src="screenshots-admin-pedidos-receta/ap-05-recetario-preparado.jpg" alt="Recetario armado con el producto del pedido"><span class="cap"><b>Receta del pedido de farmacia</b>Medicamento, cantidad y dosis ya cargados</span></div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide slide-white" data-slide="13">
+  <div class="two-col">
+    <div class="txt">
+      <div class="who-row"><span class="role pro">Cierre del pedido</span></div>
+      <h2 class="st">Cobrar, o indicar<br>que no <span class="al">corresponde.</span></h2>
+      <ul class="bl">
+        <li><span class="bi">1</span><span><strong>Receta lista: cobrar y enviar a la farmacia</strong> se habilita sola cuando el servidor registra la receta emitida.</span></li>
+        <li><span class="bi">→</span><span>Si la receta coincide con el producto, se cobra y el pedido pasa a la farmacia como <strong>Pendiente</strong>.</span></li>
+        <li><span class="bi">→</span><span>Si coincide sólo en la droga (otra concentración o envase), el pedido queda en <strong>Confirmar receta</strong> y lo cobra la confirmación de la farmacia.</span></li>
+        <li><span class="bi d">✕</span><span><strong>No corresponde recetar</strong>, con un motivo: el pedido se cancela, se libera la reserva y no se cobra. El paciente ve el motivo.</span></li>
+      </ul>
+    </div>
+    <div class="shots">
+      <div class="shot"><img src="screenshots-admin-pedidos-receta/ap-07-app-tablero.jpg" alt="Pedido tomado en el teléfono"><span class="cap"><b>Tuyos</b>Abrir la consulta o no recetar</span></div>
+      <div class="shot"><img src="screenshots-admin-pedidos-receta/ap-08-app-consulta.jpg" alt="Tarjeta del pedido en el teléfono"><span class="cap"><b>Tarjeta del pedido</b>Preparar, cobrar o no recetar</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="slide slide-dark" data-slide="14">
+  <div class="content">
+    <span class="eyebrow ondark">Videollamada</span>
+    <h2 class="st">No es obligatoria.</h2>
+    <p class="lead">El pedido de receta no requiere una videoconsulta. El médico decide si necesita hablar con el paciente.</p>
+    <div class="sides">
+      <div class="side"><span class="who">Cuándo llamar</span><ul>
+        <li>Falta un dato para la receta o hay una duda clínica.</li>
+        <li>El teléfono del paciente está en la tarjeta del pedido, con <strong>Llamar</strong> y <strong>WhatsApp</strong>.</li>
+        <li>El paciente ya sabe que puede recibir el llamado: su pantalla lo indica con el número.</li>
+      </ul></div>
+      <div class="side"><span class="who c">Cuándo no corresponde</span><ul>
+        <li>El medicamento requiere una consulta presencial o una evaluación que no se puede hacer a distancia.</li>
+        <li>Se indica con <strong>No corresponde recetar</strong> y un motivo. No se cobra nada.</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 -->
+<section class="slide slide-cream" data-slide="15">
+  <div class="two-col">
+    <div class="txt">
+      <div class="who-row"><span class="role pac">Paciente</span></div>
+      <h2 class="st">Qué ve<br>el <span class="a">paciente.</span></h2>
+      <p class="lead">En el seguimiento del pedido, con el monto <strong>reservado, no cobrado</strong>.</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span><strong>Esperando tu receta:</strong> un médico va a revisar el pedido.</span></li>
+        <li><span class="bi">2</span><span><strong>Un médico tomó tu pedido:</strong> el nombre del médico y el aviso de que lo llama sólo si necesita algún dato.</span></li>
+        <li><span class="bi">3</span><span><strong>Receta lista:</strong> se cobró y el pedido está en preparación.</span></li>
+        <li><span class="bi d">✕</span><span><strong>No se te cobró nada:</strong> se liberó la reserva, con el motivo.</span></li>
+      </ul>
+      <p class="lead">Cada cambio le llega también como aviso en el teléfono.</p>
+    </div>
+    <div class="shot"><img src="screenshots-admin-pedidos-receta/ap-09-paciente-tomado.jpg" alt="Pedido tomado visto por el paciente"><span class="cap"><b>Seguimiento del paciente</b>"Un médico tomó tu pedido"</span></div>
+  </div>
+</section>
+
+<!-- 16 -->
+<section class="slide slide-white" data-slide="16">
+  <div class="content wide">
+    <span class="eyebrow gold">Referencia rápida</span>
+    <h2 class="st">Los estados<br>del <span class="ag">pedido.</span></h2>
+    <div class="tbl tres">
+      <div class="tr th"><span>Estado en el panel</span><span>Qué significa</span><span>Pago</span><span>Quién actúa</span></div>
+      <div class="tr"><span>Esperando receta del médico</span><span>Nadie lo tomó, o un médico lo tomó y todavía no emitió.</span><span>Reservado</span><span>Médico de Healthier</span></div>
+      <div class="tr"><span>Confirmar receta</span><span>La receta coincide en la droga, no en la presentación exacta.</span><span>Reservado</span><span>Farmacia</span></div>
+      <div class="tr"><span>Receta resuelta</span><span>Receta emitida y cobrada. El pedido sigue el circuito normal de la farmacia.</span><span>Pagado</span><span>Farmacia</span></div>
+      <div class="tr"><span>Liberado, no se cobró</span><span>No correspondía recetar, la farmacia no confirmó la cobertura o venció el plazo.</span><span>No pagado</span><span>Nadie</span></div>
+    </div>
+    <div class="note">
+      <span class="k">→</span>
+      <p>La reserva dura como máximo <strong>5 días</strong>. Si en ese plazo el pedido no se resolvió, el sistema la libera solo y el pedido se cancela sin cobro.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 17 -->
+<section class="slide slide-sage" data-slide="17">
+  <div class="content">
+    <span class="eyebrow onsage">Parte 03 · Super admin</span>
+    <h2 class="st">Seguir el circuito.</h2>
+    <p class="lead">Los pedidos reservados se controlan desde <strong>Farmacia</strong>, en el menú del super admin.</p>
+  </div>
+</section>
+
+<!-- 18 -->
+<section class="slide slide-white" data-slide="18">
+  <div class="two-col wweb">
+    <div class="txt">
+      <div class="who-row"><span class="role adm">Super admin · Farmacia</span></div>
+      <h2 class="st">Lo reservado,<br>a la <span class="ag">vista.</span></h2>
+      <p class="lead">El indicador <strong>Reservado, esperando receta</strong> muestra cuántos pedidos esperan una receta y el monto todavía sin cobrar.</p>
+      <ul class="bl">
+        <li><span class="bi">→</span><span>Revisarlo a diario: un número que crece indica pedidos que ningún médico está tomando.</span></li>
+      </ul>
+    </div>
+    <div class="shot web"><img src="screenshots-admin-pedidos-receta/ap-10-farmacia-resumen.jpg" alt="Resumen de la farmacia en el super admin"><span class="cap"><b>Farmacia</b>"Reservado, esperando receta" y el monto sin cobrar</span></div>
+  </div>
+</section>
+
+<!-- 18b -->
+<section class="slide slide-cream" data-slide="19">
+  <div class="two-col wweb">
+    <div class="txt">
+      <div class="who-row"><span class="role adm">Super admin · Farmacia</span></div>
+      <h2 class="st">Cada pedido,<br>con su <span class="ag">receta.</span></h2>
+      <p class="lead">En la lista de pedidos, los reservados van arriba.</p>
+      <ul class="bl">
+        <li><span class="bi">1</span><span>La columna <strong>Receta</strong> muestra el estado y el médico que tomó el pedido.</span></li>
+        <li><span class="bi">2</span><span>Cuando no se recetó, figura el <strong>motivo</strong> que vio el paciente.</span></li>
+        <li><span class="bi">3</span><span>La columna <strong>Pago</strong> distingue Reservado, Pagado y No pagado.</span></li>
+      </ul>
+    </div>
+    <div class="shot web"><img src="screenshots-admin-pedidos-receta/ap-11-farmacia-pedidos.jpg" alt="Lista de pedidos con la columna Receta"><span class="cap"><b>Pedidos</b>Columnas Pago y Receta</span></div>
+  </div>
+</section>
+
+<!-- 19 -->
+<section class="slide slide-cream" data-slide="20">
+  <div class="content wide">
+    <span class="eyebrow gold">Casos frecuentes</span>
+    <h2 class="st">Qué hacer<br>en cada <span class="ag">caso.</span></h2>
+    <div class="fg three">
+      <div class="fc"><span class="n g">El médico no ve la sección</span><h3>Revisar la marca</h3><p>Confirmar en su legajo que esté <strong>verificado</strong> y con <strong>Médico de Healthier</strong> activo.</p></div>
+      <div class="fc"><span class="n g">Sin firma</span><h3>Firmar al emitir</h3><p>Al seleccionar "Emitir receta" se abre una hoja para firmar o subir una foto. Al guardar, la emisión continúa.</p></div>
+      <div class="fc"><span class="n g">Faltan datos</span><h3>Completar en el Recetario</h3><p>El aviso arriba del Recetario lista lo que falta del médico o del paciente y permite cargarlo ahí mismo.</p></div>
+      <div class="fc"><span class="n g">Sin coincidencia única</span><h3>Elegir de la lista</h3><p>Si el vademécum tiene varias presentaciones posibles, el médico elige la que corresponde antes de emitir.</p></div>
+      <div class="fc"><span class="n g">Coincide sólo la droga</span><h3>Confirma la farmacia</h3><p>El pedido queda en <strong>Confirmar receta</strong>. La farmacia confirma la cobertura (se cobra) o la rechaza (se libera).</p></div>
+      <div class="fc"><span class="n g">Nadie lo tomó</span><h3>Seguir el plazo</h3><p>Controlar los reservados en Farmacia. A los 5 días la reserva se libera sola y el paciente no paga.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 20 -->
+<section class="slide slide-sage" data-slide="21">
+  <div class="content">
+    <span class="eyebrow onsage">En una línea</span>
+    <h2 class="st">Habilitar. Tomar.<br>Emitir. Cobrar.</h2>
+    <p class="lead">El super admin elige a los médicos; el médico resuelve cada pedido sin videollamada obligatoria; la farmacia recibe sólo lo cobrado.</p>
+    <div class="pill-row">
+      <span class="pill">Super admin · Médico de Healthier</span>
+      <span class="pill">Diciembre 2026</span>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+const slides=[...document.querySelectorAll('.slide')];
+const TOTAL=slides.length;
+const dotsEl=document.getElementById('dots');
+const counter=document.getElementById('counter');
+const progress=document.querySelector('.progress-bar');
+const btnPrev=document.getElementById('btn-prev');
+const btnNext=document.getElementById('btn-next');
+let current=1;
+
+slides.forEach((_,i)=>{
+  const d=document.createElement('span');
+  d.className='dot'+(i===0?' active':'');
+  d.addEventListener('click',()=>goTo(i+1));
+  dotsEl.appendChild(d);
+});
+
+function pad(n){return String(n).padStart(2,'0')}
+
+function goTo(n){
+  if(n<1||n>TOTAL||n===current) return;
+  slides[current-1].classList.remove('active');
+  current=n;
+  slides[current-1].classList.add('active');
+  document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('active',i===current-1));
+  counter.textContent=`${pad(current)} / ${pad(TOTAL)}`;
+  progress.style.width=`${(current/TOTAL)*100}%`;
+  btnPrev.classList.toggle('hidden',current===1);
+  btnNext.classList.toggle('hidden',current===TOTAL);
+  history.replaceState(null,'',`#${current}`);
+
+  const s=slides[current-1];
+  const dark=s.classList.contains('slide-dark')||s.classList.contains('slide-sage');
+  const nav=document.getElementById('nav');
+  nav.style.background=dark?'rgba(0,0,0,.25)':'rgba(246,245,240,.82)';
+  nav.style.borderBottomColor=dark?'rgba(255,255,255,.12)':'var(--border)';
+  counter.style.color=dark?'rgba(255,255,255,.45)':'var(--text-tertiary)';
+  document.getElementById('brand').style.color=dark?'#fff':'var(--sage)';
+  document.querySelectorAll('.dot').forEach(d=>{
+    d.style.background=dark
+      ?(d.classList.contains('active')?'#fff':'rgba(255,255,255,.28)')
+      :(d.classList.contains('active')?'var(--sage)':'var(--border)');
+  });
+}
+
+btnNext.addEventListener('click',()=>goTo(current+1));
+btnPrev.addEventListener('click',()=>goTo(current-1));
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key===' '||e.key==='Enter'){e.preventDefault();goTo(current+1)}
+  else if(e.key==='ArrowLeft'||e.key==='Backspace'){e.preventDefault();goTo(current-1)}
+  else if(e.key==='Home'){e.preventDefault();goTo(1)}
+  else if(e.key==='End'){e.preventDefault();goTo(TOTAL)}
+  else if(e.key==='f'||e.key==='F'){
+    if(!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+});
+
+document.getElementById('deck').addEventListener('click',e=>{
+  if(e.target.closest('button')||e.target.closest('a')||e.target.closest('img')) return;
+  const x=e.clientX/window.innerWidth;
+  if(x<0.25) goTo(current-1); else if(x>0.75) goTo(current+1);
+});
+
+let tx=0;
+document.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
+document.addEventListener('touchend',e=>{
+  const dx=tx-e.changedTouches[0].clientX;
+  if(Math.abs(dx)>50) dx>0?goTo(current+1):goTo(current-1);
+},{passive:true});
+
+counter.textContent=`01 / ${pad(TOTAL)}`;
+const hash=parseInt(location.hash.replace('#',''));
+if(hash>=1&&hash<=TOTAL&&hash!==1) goTo(hash);
+</script>
+
+</body>
+</html>
