@@ -228,6 +228,25 @@ h2.st .ad{color:var(--danger)}
 /* En el teléfono las slides largas se scrollean en vez de cortarse */
 @media(max-width:760px){.slide{justify-content:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch}}
 @media(max-width:900px){.two-col.wweb{grid-template-columns:1fr;padding:0}.two-col.wweb .shot.web img{width:88vw;max-height:none}}
+/* Cuadro sinóptico */
+.sin{display:grid;grid-template-columns:auto 22px 1fr;align-items:center;gap:.4rem;width:100%;max-width:1000px;text-align:left}
+.sin .brace{width:22px;height:100%;color:var(--sage);align-self:stretch}
+.sin-root b,.sin-gh b{display:block;font-size:.92rem;font-weight:700;color:var(--text-primary)}
+.sin-root span,.sin-gh span{display:block;font-size:.68rem;color:var(--text-tertiary);margin-top:.15rem}
+.sin-root{padding-right:.3rem;max-width:9rem}
+.sin-groups{display:flex;flex-direction:column;gap:1rem}
+.sin-g{display:grid;grid-template-columns:8.5rem 22px 1fr;align-items:center;gap:.4rem}
+.sin-gh{padding:.6rem .75rem;border-radius:var(--radius-card-sm)}
+.sin-gh.ok{background:var(--sage-muted2)}.sin-gh.res{background:rgba(228,168,83,.14)}
+.sin-items{display:flex;flex-direction:column;gap:.4rem}
+.sin-it{display:grid;grid-template-columns:1.5fr 1fr .85fr;gap:.75rem;align-items:center;background:var(--bg-secondary);border-radius:var(--radius-card-sm);padding:.5rem .85rem}
+.sin-q b{display:block;font-size:.78rem;font-weight:600;color:var(--text-primary)}
+.sin-q span{display:block;font-size:.68rem;color:var(--text-secondary);line-height:1.4}
+.sin-est{font-size:.6rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#9a6c1a}
+.sin-g:first-child .sin-est{color:var(--sage-hover)}
+.sin-acc{font-size:.74rem;font-weight:600;color:#c2614a}
+.sin-acc::before{content:"→ ";color:var(--text-tertiary);font-weight:400}
+@media(max-width:900px){.sin,.sin-g{grid-template-columns:1fr}.sin .brace{display:none}.sin-root{max-width:none}.sin-it{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -235,7 +254,7 @@ h2.st .ad{color:var(--danger)}
 <div id="nav">
   <span id="brand">Healthier</span>
   <div id="dots"></div>
-  <span id="counter">01 / 17</span>
+  <span id="counter">01 / 18</span>
 </div>
 
 <button class="arrow-btn hidden" id="btn-prev" aria-label="Anterior">
@@ -244,7 +263,7 @@ h2.st .ad{color:var(--danger)}
 <button class="arrow-btn" id="btn-next" aria-label="Siguiente">
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
 </button>
-<div class="progress-bar" style="width:5.9%"></div>
+<div class="progress-bar" style="width:5.6%"></div>
 
 <div id="deck">
 <!-- 1 -->
@@ -275,6 +294,38 @@ h2.st .ad{color:var(--danger)}
       <span class="k">→</span>
       <p>Se prepara únicamente lo que figura <strong>Pagado</strong> o <strong>Bonificado</strong>. Un pedido <strong>Reservado</strong> todavía no está cobrado: primero se resuelve su receta.</p>
     </div>
+  </div>
+</section>
+
+<!-- tipos -->
+<section class="slide slide-white" data-slide="3">
+  <div class="content wide">
+    <span class="eyebrow">Tipos de pedido</span>
+    <h2 class="st">Cinco formas en que<br>llega un <span class="ac">pedido.</span></h2>
+    <div class="sin">
+      <div class="sin-root"><b>Pedido nuevo</b><span>en la pantalla Pedidos</span></div>
+      <svg class="brace" viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true"><path d="M18 1 C8 1 10 6 10 18 L10 40 C10 46 6 50 2 50 C6 50 10 54 10 60 L10 82 C10 94 8 99 18 99" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+      <div class="sin-groups">
+        <div class="sin-g">
+          <div class="sin-gh ok"><b>Cobrado</b><span>Pagado o Bonificado</span></div>
+          <svg class="brace" viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true"><path d="M18 1 C8 1 10 6 10 18 L10 40 C10 46 6 50 2 50 C6 50 10 54 10 60 L10 82 C10 94 8 99 18 99" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+          <div class="sin-items">
+            <div class="sin-it"><div class="sin-q"><b>Venta libre</b><span>Productos que no requieren receta.</span></div><span class="sin-est">Pendiente</span><span class="sin-acc">Preparar</span></div>
+            <div class="sin-it"><div class="sin-q"><b>Con receta de Healthier</b><span>La receta coincide con el producto.</span></div><span class="sin-est">Pendiente</span><span class="sin-acc">Preparar</span></div>
+          </div>
+        </div>
+        <div class="sin-g">
+          <div class="sin-gh res"><b>Reservado</b><span>Sin cobrar: primero, la receta</span></div>
+          <svg class="brace" viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true"><path d="M18 1 C8 1 10 6 10 18 L10 40 C10 46 6 50 2 50 C6 50 10 54 10 60 L10 82 C10 94 8 99 18 99" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+          <div class="sin-items">
+            <div class="sin-it"><div class="sin-q"><b>Receta del paciente</b><span>Compró con "Ya tengo receta" y subió foto o PDF.</span></div><span class="sin-est">Receta subida: revisar</span><span class="sin-acc">Aprobar o rechazar</span></div>
+            <div class="sin-it"><div class="sin-q"><b>Receta a confirmar</b><span>Misma droga, otra concentración o envase.</span></div><span class="sin-est">Confirmar receta</span><span class="sin-acc">Confirmar cobertura</span></div>
+            <div class="sin-it"><div class="sin-q"><b>Receta solicitada</b><span>Un médico de Healthier la emite.</span></div><span class="sin-est">Esperando receta del médico</span><span class="sin-acc">Esperar</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="pill-row"><span class="pill">Aparte, arriba de la lista: recetas pendientes de autorización de la obra social → Autorizar</span></div>
   </div>
 </section>
 
