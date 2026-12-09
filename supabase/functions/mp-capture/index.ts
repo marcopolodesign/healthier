@@ -242,12 +242,16 @@ async function captureAuthorizedPayment(
 async function cancelAuthorizedPayment(
   supabase: SupabaseClient,
   payment: PaymentRow,
-  consultationId: string
+  consultationId: string,
+  aceptaPendiente = false
 ): Promise<{ status: number; data: unknown; error: string | null }> {
   if (payment.status === "cancelled") {
     return { status: 200, data: { cancelled: true, alreadyCancelled: true }, error: null };
   }
-  if (payment.status !== "authorized") {
+  // Consulta inmediata: una pre-autorización que MP todavía revisa (`pending`)
+  // también se libera al abandonar; si no, la reserva quedaba colgada de una
+  // consulta cancelada.
+  if (payment.status !== "authorized" && !(aceptaPendiente && payment.status === "pending")) {
     return { status: 409, data: null, error: `Payment is not authorized (status=${payment.status})` };
   }
   if (!payment.mp_payment_id) {
@@ -1315,7 +1319,7 @@ Deno.serve(async (req) => {
         .from("payments")
         .select("id, mp_payment_id, professional_id, patient_id, status")
         .eq("consultation_id", consultationId)
-        .in("status", ["authorized", "cancelled"])
+        .in("status", c.is_on_demand ? ["authorized", "pending", "cancelled"] : ["authorized", "cancelled"])
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -1324,7 +1328,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ data: null, error: "No authorized payment found for this consultation" }, 422);
       }
 
-      const result = await cancelAuthorizedPayment(serviceSupabase, payment as PaymentRow, consultationId);
+      const result = await cancelAuthorizedPayment(serviceSupabase, payment as PaymentRow, consultationId, Boolean(c.is_on_demand));
       return jsonResponse({ data: result.data, error: result.error }, result.status);
     }
 
