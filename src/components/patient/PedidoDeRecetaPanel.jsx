@@ -23,8 +23,12 @@ export default function PedidoDeRecetaPanel({ order, codigo, telefono, onVolver 
   const v = {
     esperando_medico: {
       tono: 'lavanda',
-      titulo: 'Esperando tu receta',
-      bajada: `${medico ?? 'Un médico'} te va a llamar${telefono ? ` al ${telefono}` : ''}.`,
+      // La llamada es opcional: el médico emite sin videoconsulta y llama sólo
+      // si le falta algún dato (Mateo, 2026-12-09).
+      titulo: medico ? 'Un médico tomó tu pedido' : 'Esperando tu receta',
+      bajada: medico
+        ? `${medico} está haciendo tu receta. Si necesita algún dato, te llama${telefono ? ` al ${telefono}` : ''}.`
+        : `Un médico va a revisar tu pedido. Si necesita algún dato, te llama${telefono ? ` al ${telefono}` : ''}.`,
       eyebrow: 'Reservado, no cobrado',
       paso: 1,
     },

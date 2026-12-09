@@ -85,7 +85,7 @@ export default function NecesitasRecetaSheet() {
         <div>
           <h2 className="font-serif font-light text-[30px] leading-[1.1] text-text-primary">Te hacemos la receta, sin costo.</h2>
           <p className="text-[15px] leading-[22px] text-text-secondary mt-3">
-            Comprás ahora. Un médico te llama y, si no corresponde, no se cobra nada.
+            Comprás ahora. Un médico revisa tu pedido y te llama sólo si necesita algún dato. Si no corresponde, no se cobra nada.
           </p>
         </div>
 
