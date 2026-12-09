@@ -71,11 +71,16 @@ export default function PaymentPage({ profile }) {
   // `payment_status: 'exempt'` en vez de pasar por mp-payment.
   const paymentExempt = Boolean(profile?.paymentExempt)
 
-  useEffect(() => {
+  // Se puede volver a pedir desde el botón si falló la primera vez.
+  const cargarConfigDePago = () =>
     mpService.getPaymentPlatformConfig().then(({ data }) => {
       setPublicKey(data?.publicKey ?? null)
       setConfigLoading(false)
+      return data?.publicKey ?? null
     })
+
+  useEffect(() => {
+    cargarConfigDePago()
     mpService.getCreditBalance().then(({ data }) => setCreditBalance(data || 0))
   }, [])
 
@@ -205,7 +210,9 @@ export default function PaymentPage({ profile }) {
     // Sin la configuración del medio de pago no se crea nada (la base ya no
     // acepta un turno confirmado sin pagar, migración 262).
     if (isDemoMode) {
-      toast.error('No pudimos conectar con el medio de pago. Intentá de nuevo en unos minutos.')
+      const pk = await cargarConfigDePago()
+      if (pk) toast.info('Ya se conectó el medio de pago. Elegí la tarjeta para continuar.')
+      else toast.error('No pudimos conectar con el medio de pago. Intentá de nuevo en unos minutos.')
       return
     }
 
@@ -365,9 +372,6 @@ export default function PaymentPage({ profile }) {
         <div className="bg-white rounded-2xl border border-border-subtle p-4">
           <div className="flex items-center gap-2 mb-3">
             <p className="text-[10px] font-bold text-text-tertiary uppercase tracking-widest">Método de Pago</p>
-            {isDemoMode && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold uppercase tracking-wide">DEMO</span>
-            )}
             {paymentExempt && (
               <span className="px-2 py-0.5 rounded-full bg-brand-muted text-brand text-[10px] font-bold uppercase tracking-wide">Bonificado</span>
             )}
@@ -378,8 +382,8 @@ export default function PaymentPage({ profile }) {
                 <CreditCard size={18} weight="fill" className="text-amber-600" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-text-primary">Pago de demostración</p>
-                <p className="text-[11px] text-text-tertiary">Sin cargo real</p>
+                <p className="text-[13px] font-semibold text-text-primary">Medio de pago no disponible</p>
+                <p className="text-[11px] text-text-tertiary">Tocá el botón para volver a intentar la conexión.</p>
               </div>
               <CheckCircle size={20} weight="fill" className="text-brand shrink-0" />
             </div>

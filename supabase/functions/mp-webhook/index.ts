@@ -328,6 +328,8 @@ serve(async (req: Request) => {
     }
 
     const { consultationStatus, paymentsStatus } = mapping;
+    // false = aviso de un intento viejo: la consulta no se toca (ver abajo).
+    let escribir = true;
     const mpFeeActual = extractMpFeeActual(payment);
 
     if (isOrderPayment) {
@@ -467,9 +469,18 @@ serve(async (req: Request) => {
       // con `pending_payment` el turno vuelve a ser cobrable (migración 262),
       // así que pisarlo permitiría un segundo cobro. Mismo criterio que el
       // pedido de farmacia de arriba: manda el último pago.
-      let escribir = true;
       if (consultationStatus === "pending_payment" || consultationStatus === "rejected") {
-        if (existingPaymentRow?.id) {
+        // mp-payment reusa la fila de `payments` en un reintento y le cambia el
+        // mp_payment_id: el aviso de un intento viejo puede no encontrar fila.
+        // La consulta guarda el mp_payment_id del intento vigente: si el aviso
+        // es de otro, no se toca (tampoco baja una pre-autorización viva).
+        const { data: consActual } = await supabase
+          .from("consultations")
+          .select("mp_payment_id")
+          .eq("id", entityId)
+          .maybeSingle();
+        if (consActual?.mp_payment_id && consActual.mp_payment_id !== String(payment.id)) escribir = false;
+        if (escribir && existingPaymentRow?.id) {
           const { data: ultimo } = await supabase
             .from("payments")
             .select("id")
@@ -607,7 +618,7 @@ serve(async (req: Request) => {
     }
 
     console.log(
-      `mp-webhook: ${isOrderPayment ? "order" : "consultation"} ${entityId} → payment_status=${isOrderPayment ? (paymentsStatus === "approved" ? "pagado" : "no_pagado") : consultationStatus} (mp_payment_id=${payment.id})`
+      `mp-webhook: ${isOrderPayment ? "order" : "consultation"} ${entityId} → payment_status=${isOrderPayment ? (paymentsStatus === "approved" ? "pagado" : "no_pagado") : consultationStatus}${escribir ? "" : " (ignorado: intento viejo)"} (mp_payment_id=${payment.id})`
     );
 
     return new Response(
