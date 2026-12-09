@@ -424,6 +424,34 @@ export function recordatorioTurno(c: ConsultaBase & { cuando: 'manana' | 'pronto
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// 7b · Pago pendiente de un turno — el profesional pide completar el pago
+// (migración 263, "Enviar para pagar"). Sale a quien gestiona el turno.
+// ═══════════════════════════════════════════════════════════════════════════
+export function pagoPendienteTurno(c: ConsultaBase & { saludo: string }): Sent {
+  const accent = ACCENT_POR_VERTICAL[c.vertical ?? ''] ?? 'sage'
+  const dia = c.scheduledAt ? fechaLarga(c.scheduledAt) : null
+  const h = c.scheduledAt ? hora(c.scheduledAt) : null
+  const cuando = dia && h ? ` del ${dia} a las ${h}` : ''
+
+  const body = [
+    p(`Hola <strong style="color:${C.ink}">${esc(c.saludo)}</strong>, completá el pago de tu turno con ${esc(c.professionalName)}${esc(cuando)} para confirmarlo.`),
+    panel([...filasDeConsulta(c), ...filasDePago(c)], accent),
+    note('El turno queda confirmado cuando se acredita el pago. Si no vas a poder asistir, podés cancelarlo desde la app.', accent),
+    button(`${APP_URL}/paciente/pagar/${c.id}`, 'Completar el pago', accent),
+  ].join('')
+
+  return {
+    subject: `Completá el pago de tu turno con ${c.professionalName}`,
+    html: renderEmail({
+      preheader: `${c.scheduledAt ? fechaYHora(c.scheduledAt) : 'Turno'} · ${modalidad(c.modality)} con ${c.professionalName}`,
+      eyebrow: 'Pago pendiente', accent,
+      title: 'Tu turno está pendiente de pago',
+      body,
+    }),
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // 8 · Consulta cancelada
 // ═══════════════════════════════════════════════════════════════════════════
 export function consultaCancelada(c: ConsultaBase & { paraQuien: 'paciente' | 'profesional'; motivo: string | null; canceladaPorMi: boolean }): Sent {

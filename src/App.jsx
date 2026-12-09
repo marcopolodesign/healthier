@@ -100,6 +100,7 @@ import PatientOrdenesEstudios from './pages/patient/OrdenesEstudios'
 import PatientDerivacion from './pages/patient/Derivacion'
 import PatientRecetaDetalle from './pages/patient/RecetaDetalle'
 import PaymentPage from './pages/patient/PaymentPage'
+import PagarTurno from './pages/patient/PagarTurno'
 import PatientAIChat from './pages/patient/PatientAIChat'
 import WalkInQueue from './pages/patient/WalkInQueue'
 import HealthSnapshot from './pages/patient/HealthSnapshot'
@@ -549,6 +550,7 @@ export default function App() {
               retoma ese flujo, sale de ahí. */}
           <Route path="/paciente/sala-espera/:consultationId" element={<WaitingRoom profile={profile} />} />
           <Route path="/paciente/pago" element={<PaymentPage profile={profile} />} />
+          <Route path="/paciente/pagar/:consultationId" element={<PagarTurno profile={profile} />} />
           <Route path="/paciente/consulta/review/:consultationId" element={<ConsultationReview profile={profile} />} />
           <Route path="/paciente/consulta/revision/:id" element={<ConsultationRevision profile={profile} />} />
           <Route path="/paciente/consulta/resumen/:id" element={<ConsultationSummary profile={profile} />} />
