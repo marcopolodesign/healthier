@@ -816,6 +816,7 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
   // de la consulta (`loading`) y a saber si puede recetar (`congelada` depende
   // de un catálogo que carga), si no el chequeo de duplicados no ve lo emitido.
   const preparadaManejada = useRef(null)
+  const abiertoAMano = useRef(false)
   useEffect(() => {
     if (!preparada || loading || congelada || preparadaManejada.current === preparada.id) return
     preparadaManejada.current = preparada.id
@@ -839,6 +840,11 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
         : 'Esos medicamentos ya tienen receta emitida en esta consulta.')
       return
     }
+    // Un formulario que el médico abrió a mano se reemplaza: se le avisa.
+    if (addOpen && abiertoAMano.current && !cola.length) {
+      toast.info('Se reemplazó el formulario que estabas cargando por los medicamentos del pedido.')
+    }
+    abiertoAMano.current = false
     autoAbierto.current = true
     setCola(aCargar.map(r => r.inicial))
     setListos(yaCargados)
@@ -1259,7 +1265,7 @@ export default function PrescriptionCreator({ patientId, encounterId, ensureEnco
              receta; sin nada pendiente, arranca una receta nueva y separada de
              las ya emitidas. Antes decía siempre "Agregar medicación" y no se
              entendía que después de emitir se empezaba otra. (Mateo, 2026-07-31) */
-          <button type="button" onClick={() => setAddOpen(true)}
+          <button type="button" onClick={() => { abiertoAMano.current = true; setAddOpen(true) }}
             className={emitibles.length > 0
               ? 'flex items-center gap-1.5 text-sm text-brand hover:underline mt-1'
               : 'flex items-center justify-center gap-1.5 w-full mt-1 py-2.5 rounded-lg border border-brand/40 text-sm font-semibold text-brand hover:bg-brand/10 transition-colors'}>

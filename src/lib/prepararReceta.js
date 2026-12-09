@@ -170,7 +170,9 @@ function puntuar(producto, m) {
   const pc = concentraciones(nombre)
   const cc = concentraciones(candTexto)
   if (pc.length) {
-    if (cc.length === 0) { puntos -= 1; detalle.conc = 'sin dato' }
+    // El producto dice concentración y la fila no: no se puede saber si es la
+    // misma, así que no es una candidata segura (ni cuenta para empatar).
+    if (cc.length === 0) return null
     else if (cc.every(c => pc.includes(c))) puntos += 4
     else return null
   } else if (cc.length) {
