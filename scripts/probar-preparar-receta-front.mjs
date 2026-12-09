@@ -3,7 +3,7 @@
 //
 //   node scripts/probar-preparar-receta-front.mjs [base] [carpeta-capturas]
 //   (base por defecto http://localhost:5193 con .env.local apuntando a staging)
-//   SOLO=A o SOLO=B para correr un caso.
+//   SOLO=A o SOLO=B para correr un caso. SOLO_PACIENTE=1 sólo deja un pedido reservado.
 //
 // A · Acemuk Día/Noche (caso real del pedido 49ca12aa de prod): el paciente pide
 //     receta y reserva; el médico toma el pedido, toca "Preparar receta", el
@@ -219,7 +219,14 @@ async function medicoPreparaYEmite({ prefijo, producto, esperado, viewport }) {
 }
 
 const pacienteId = await idDe(PACIENTE)
-const medicoId = await idDe(MEDICO)
+// SOLO_PACIENTE=1: sólo deja un pedido de Acemuk Día/Noche reservado (para
+// recorrer el lado del médico a mano, por ejemplo en la app). No lo libera.
+if (process.env.SOLO_PACIENTE) {
+  const pedido = await pacienteReserva(pacienteId, 'acemuk dia', 'P')
+  console.log(`Pedido reservado: ${pedido?.id} (${pedido?.payment_status})`)
+  await browser.close()
+  process.exit(pedido?.payment_status === 'autorizado' ? 0 : 1)
+}
 try {
   if (corre('A')) {
     // A · El caso real (pedido 49ca12aa de prod): Acemuk Día/Noche, sin
