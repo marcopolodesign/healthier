@@ -113,6 +113,10 @@ async function cerrarIntento(
       .eq("professional_id", professionalId)
       .eq("state_hash", await hashState(state))
       .eq("estado", "iniciado")
+      // El state no tiene nonce: dos "Conectar" en el mismo segundo dan el
+      // mismo state (y la misma vuelta). Se cierra el último de ésos.
+      .order("iniciado_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
     let intento = propio;
     if (!intento) {
