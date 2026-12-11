@@ -3,11 +3,23 @@
     { "source": "/compilance-argentina.html", "destination": "/privacidad", "permanent": true },
     { "source": "/compliance-argentina.html", "destination": "/privacidad", "permanent": true }
   ],
+  "headers": [
+    {
+      "source": "/:pantalla(login|registro|registro-profesional|completar-registro|recuperar-contrasena|restablecer-contrasena|reactivar-cuenta|acceso-familiar)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/:seccion(paciente|profesional|super-admin|admin|farmacia|despacho|r)/:resto*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    }
+  ],
   "rewrites": [
     { "source": "/privacidad", "destination": "/privacidad.html" },
     { "source": "/privacidad/", "destination": "/privacidad.html" },
     { "source": "/terminos", "destination": "/terminos.html" },
     { "source": "/terminos/", "destination": "/terminos.html" },
+    { "source": "/landing/:pagina(profesionales|pediatria|sin-cobertura-medica|medico-online)", "destination": "/landing/:pagina.html" },
+    { "source": "/landing/:pagina(profesionales|pediatria|sin-cobertura-medica|medico-online)/", "destination": "/landing/:pagina.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

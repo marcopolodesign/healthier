@@ -1,0 +1,7 @@
+# Sin Disallow a propósito: las pantallas de la app (login, registro, paciente,
+# profesional...) llevan X-Robots-Tag: noindex desde vercel.json, y Google sólo
+# lo ve si puede entrar a la página.
+User-agent: *
+Allow: /
+
+Sitemap: https://www.healthier.com.ar/sitemap.xml

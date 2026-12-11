@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { execSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { LANDINGS, htmlDeLanding } from './scripts/heads-landings.mjs'
 
 /**
  * Versión del build, embebida en el bundle.
@@ -50,12 +53,44 @@ function paginasEstaticas() {
   }
 }
 
+/**
+ * Cada landing con pauta sale con SU <head> en el HTML que sirve Vercel.
+ *
+ * Por qué existe: la SPA sirve el mismo index.html en todas las rutas, con el
+ * canonical y el og:url apuntando a la principal. Google leía /landing/profesionales
+ * (y el resto) como copias de la home y no las indexaba ("Página alternativa con
+ * etiqueta canónica adecuada" en Search Console, 2026-12-06). Al terminar el build
+ * se copia dist/index.html a dist/landing/<pagina>.html cambiando título,
+ * descripción, canonical y tarjetas para compartir; vercel.json reescribe cada
+ * ruta a su archivo. Si cambia la forma de esos tags en index.html, el build
+ * falla en vez de publicar landings que vuelven a apuntar a la home.
+ * Para sumar una landing: agregarla en scripts/heads-landings.mjs, en el rewrite
+ * de vercel.json y en public/sitemap.xml (`npm run test:indexacion` controla que estén las tres).
+ */
+function headsPorLanding() {
+  let salida
+  return {
+    name: 'heads-por-landing',
+    apply: 'build',
+    configResolved: (config) => { salida = path.resolve(config.root, config.build.outDir) },
+    closeBundle() {
+      const base = fs.readFileSync(path.join(salida, 'index.html'), 'utf8')
+      for (const [ruta, datos] of Object.entries(LANDINGS)) {
+        const destino = path.join(salida, `${ruta.slice(1)}.html`)
+        fs.mkdirSync(path.dirname(destino), { recursive: true })
+        fs.writeFileSync(destino, htmlDeLanding(base, ruta, datos))
+      }
+    },
+  }
+}
+
 export default defineConfig({
   define: {
     __BUILD_INFO__: JSON.stringify(buildInfo),
   },
   plugins: [
     paginasEstaticas(),
+    headsPorLanding(),
     react(),
     tailwindcss(),
     // Sube source maps a Sentry para que los stack traces minificados se
