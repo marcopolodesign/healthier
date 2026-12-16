@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { WarningCircle } from '@phosphor-icons/react'
 import Modal from './Modal'
 import { consultationsService } from '../services/consultationsService'
 import { clinicalService } from '../services/clinicalService'
@@ -28,6 +29,24 @@ export default function CloseConsultationModal({
 }) {
   const [form, setForm] = useState({ notes: '', code: '', sinCodigo: false, motivoSinCodigo: '' })
   const [closing, setClosing] = useState(false)
+  // Errores al lado de cada campo, no sólo en un toast: dentro del webview de
+  // la app iOS el toast puede no verse y el profesional no entiende por qué no
+  // cierra (consulta f3aca504, 2026-12-14 — la base la terminó cerrando sola).
+  const [errores, setErrores] = useState({})
+  const notasRef = useRef(null)
+  const codigoRef = useRef(null)
+  const motivoRef = useRef(null)
+
+  const marcarError = (campo, mensaje, ref) => {
+    setErrores({ [campo]: mensaje })
+    const el = ref?.current
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.focus({ preventScroll: true })
+    }
+  }
+
+  const limpiarError = campo => setErrores(p => (p[campo] ? { ...p, [campo]: undefined } : p))
   // La factura se sube DESPUÉS de que el cierre haya salido bien: si se subiera
   // al elegir el archivo, un cierre que falla (código incorrecto, red) dejaría
   // una factura colgada de una consulta que sigue abierta.
@@ -144,15 +163,20 @@ export default function CloseConsultationModal({
       if (form.code.trim().length === 4) {
         const resultado = await consultationsService.verifyClosingCode(consultationId, form.code.trim())
         if (!resultado.ok) {
-          toast.error(
-            resultado.motivo === 'intentos_agotados'
-              ? 'Se agotaron los intentos. Cerrá dejando un motivo, más abajo.'
-              : `Código incorrecto. Quedan ${resultado.intentosRestantes} intento(s).`
-          )
+          const mensaje = resultado.motivo === 'intentos_agotados'
+            ? 'Se agotaron los intentos. Para cerrar, indicar el motivo sin código.'
+            : `Código incorrecto. Quedan ${resultado.intentosRestantes} intento(s).`
+          toast.error(mensaje)
+          marcarError('code', mensaje, codigoRef)
           return
         }
       } else if (!form.motivoSinCodigo.trim()) {
-        toast.error('Ingresá el código de 4 dígitos o un motivo para cerrar sin él.')
+        const mensaje = form.sinCodigo
+          ? 'Indicar el motivo para cerrar sin código.'
+          : 'Ingresar el código de 4 dígitos o cerrar indicando un motivo.'
+        toast.error(mensaje)
+        if (form.sinCodigo) marcarError('motivoSinCodigo', mensaje, motivoRef)
+        else marcarError('code', mensaje, codigoRef)
         return
       }
     }
@@ -177,9 +201,12 @@ export default function CloseConsultationModal({
     // lo que le queda en la historia clínica. Antes se podía cerrar en blanco y
     // el mail salía prácticamente vacío.
     if (!form.notes.trim()) {
-      toast.error('Escribí el resumen de la consulta: es lo que le queda al paciente.')
+      const mensaje = 'El resumen de la consulta es obligatorio: es lo que recibe el paciente.'
+      toast.error(mensaje)
+      marcarError('notes', mensaje, notasRef)
       return
     }
+    setErrores({})
     setClosing(true)
     try {
       if (esVideo) await handleSubmitVideo()
@@ -205,16 +232,24 @@ export default function CloseConsultationModal({
         </p>
 
         <div>
-          <label className="form-label">Resumen de la consulta</label>
+          <label htmlFor="cierre-resumen" className="form-label">
+            Resumen de la consulta <span className="text-danger">*</span>
+          </label>
           <textarea
+            id="cierre-resumen"
+            ref={notasRef}
             value={form.notes}
-            onChange={e => setForm(p => ({ ...p, notes: e.target.value }))}
+            onChange={e => { setForm(p => ({ ...p, notes: e.target.value })); limpiarError('notes') }}
             rows={3}
+            required
+            aria-invalid={Boolean(errores.notes)}
+            aria-describedby={errores.notes ? 'cierre-resumen-error' : undefined}
             placeholder="Qué pasó, qué le indicaste, cómo sigue…"
-            className="form-textarea"
+            className={`form-textarea ${errores.notes ? 'border-danger focus:border-danger bg-danger-muted' : ''}`}
           />
+          <ErrorCampo id="cierre-resumen-error" mensaje={errores.notes} />
           <p className="mt-1 text-xs text-text-tertiary">
-            Se lo mandamos al paciente por mail y le queda en su historia clínica.
+            Obligatorio. Se envía al paciente por mail y queda en su historia clínica.
           </p>
         </div>
 
@@ -242,21 +277,28 @@ export default function CloseConsultationModal({
 
         {esVideo && !yaVerificado && !form.sinCodigo && (
           <div>
-            <label className="form-label">Código de cierre</label>
+            <label htmlFor="cierre-codigo" className="form-label">
+              Código de cierre <span className="text-danger">*</span>
+            </label>
             <input
+              id="cierre-codigo"
+              ref={codigoRef}
               type="text"
               inputMode="numeric"
               maxLength={4}
               value={form.code}
-              onChange={e => setForm(p => ({ ...p, code: e.target.value.replace(/\D/g, '') }))}
+              onChange={e => { setForm(p => ({ ...p, code: e.target.value.replace(/\D/g, '') })); limpiarError('code') }}
+              aria-invalid={Boolean(errores.code)}
+              aria-describedby={errores.code ? 'cierre-codigo-error' : undefined}
               placeholder="0000"
-              className="form-input text-center tracking-[0.3em] text-lg font-mono"
+              className={`form-input text-center tracking-[0.3em] text-lg font-mono ${errores.code ? 'border-danger focus:border-danger bg-danger-muted' : ''}`}
             />
+            <ErrorCampo id="cierre-codigo-error" mensaje={errores.code} />
             <p className="text-xs text-text-muted mt-1">
               Pedíselo al paciente. Si ya no está en la llamada,{' '}
               <button
                 type="button"
-                onClick={() => setForm(p => ({ ...p, sinCodigo: true }))}
+                onClick={() => { setForm(p => ({ ...p, sinCodigo: true })); setErrores(p => ({ ...p, code: undefined })) }}
                 className="text-brand underline font-medium"
               >
                 cerrá dejando un motivo
@@ -267,17 +309,24 @@ export default function CloseConsultationModal({
 
         {esVideo && !yaVerificado && form.sinCodigo && (
           <div>
-            <label className="form-label">Motivo para cerrar sin código</label>
+            <label htmlFor="cierre-motivo" className="form-label">
+              Motivo para cerrar sin código <span className="text-danger">*</span>
+            </label>
             <textarea
+              id="cierre-motivo"
+              ref={motivoRef}
               value={form.motivoSinCodigo}
-              onChange={e => setForm(p => ({ ...p, motivoSinCodigo: e.target.value }))}
+              onChange={e => { setForm(p => ({ ...p, motivoSinCodigo: e.target.value })); limpiarError('motivoSinCodigo') }}
               rows={2}
+              aria-invalid={Boolean(errores.motivoSinCodigo)}
+              aria-describedby={errores.motivoSinCodigo ? 'cierre-motivo-error' : undefined}
               placeholder="Ej.: el paciente cortó la llamada y no llegué a pedirle el código."
-              className="form-textarea"
+              className={`form-textarea ${errores.motivoSinCodigo ? 'border-danger focus:border-danger bg-danger-muted' : ''}`}
             />
+            <ErrorCampo id="cierre-motivo-error" mensaje={errores.motivoSinCodigo} />
             <button
               type="button"
-              onClick={() => setForm(p => ({ ...p, sinCodigo: false, motivoSinCodigo: '' }))}
+              onClick={() => { setForm(p => ({ ...p, sinCodigo: false, motivoSinCodigo: '' })); setErrores(p => ({ ...p, motivoSinCodigo: undefined })) }}
               className="text-xs text-text-secondary underline mt-1"
             >
               Tengo el código, volver
@@ -293,5 +342,17 @@ export default function CloseConsultationModal({
         </div>
       </div>
     </Modal>
+  )
+}
+
+// Mensaje de error debajo del campo, en rojo. `role="alert"` para que el
+// lector de pantalla lo anuncie al aparecer.
+function ErrorCampo({ id, mensaje }) {
+  if (!mensaje) return null
+  return (
+    <p id={id} role="alert" className="mt-1 flex items-start gap-1 text-xs font-medium text-danger">
+      <WarningCircle className="mt-px h-3.5 w-3.5 shrink-0" weight="fill" />
+      {mensaje}
+    </p>
   )
 }
