@@ -94,5 +94,19 @@ prueba('ConsultationReview: no navega al inicio dentro de un efecto', () => {
   assert.doesNotMatch(cierre, /useEffect\([\s\S]{0,900}navigate\('\/paciente\/dashboard/)
 })
 
+console.log('Modal de cierre del profesional')
+const modal = leer('src/components/CloseConsultationModal.jsx')
+prueba('el Resumen se marca obligatorio en la etiqueta', () => {
+  assert.match(modal, /Resumen de la consulta <span className="text-danger">\*<\/span>/)
+})
+prueba('resumen vacío: error al lado del campo, no sólo toast (f3aca504, 2026-12-14)', () => {
+  assert.match(modal, /marcarError\('notes'/)
+  assert.match(modal, /<ErrorCampo id="cierre-resumen-error"/)
+})
+prueba('código y motivo sin código también muestran el error junto al campo', () => {
+  assert.match(modal, /marcarError\('code'/)
+  assert.match(modal, /marcarError\('motivoSinCodigo'/)
+})
+
 if (fallas) { console.error(`\n${fallas} falla(s)`); process.exit(1) }
 console.log('\nTodo en verde')
