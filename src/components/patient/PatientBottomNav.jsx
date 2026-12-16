@@ -1,11 +1,12 @@
 import { useNavigate, useLocation } from 'react-router-dom'
-import { House, Calendar, FolderOpen, User } from '@phosphor-icons/react'
+import { House, Calendar, FolderOpen, User, ShoppingBag } from '@phosphor-icons/react'
+import { farmaciaVisible } from '../../lib/featureFlags'
 
 // 'ia' tab removed for now (2026-07-27, Mateo's request) — /paciente/ia route
 // stays intact, just no bottom-nav shortcut to it.
-// 'farmacia' tab removed for now (2026-08-29, Mateo's request) — same criterio:
-// /paciente/farmacia sigue viva y funcionando, sólo se saca el acceso desde la
-// barra de abajo.
+// 'farmacia' vuelve a la barra (2026-12-16, Mateo) detrás del mismo gate que el
+// resto de farmacia (`farmaciaVisible`): aparece entre Bóveda y Perfil cuando
+// farmacia está prendida para esa cuenta, y no deja hueco cuando no.
 const TABS = [
   { id: 'home',     path: '/paciente/dashboard',  icon: House,        label: 'Inicio'    },
   { id: 'agenda',   path: '/paciente/consultas',   icon: Calendar,     label: 'Turnos'    },
@@ -13,15 +14,20 @@ const TABS = [
   { id: 'perfil',   path: '/paciente/perfil',      icon: User,         label: 'Perfil'    },
 ]
 
-export default function PatientBottomNav({ className = '' }) {
+const TAB_FARMACIA = { id: 'farmacia', path: '/paciente/farmacia', icon: ShoppingBag, label: 'Farmacia' }
+
+export default function PatientBottomNav({ className = '', profile }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
 
-  const activeId = TABS.find(t => pathname.startsWith(t.path))?.id
+  const tabs = farmaciaVisible(profile)
+    ? [...TABS.slice(0, 3), TAB_FARMACIA, ...TABS.slice(3)]
+    : TABS
+  const activeId = tabs.find(t => pathname.startsWith(t.path))?.id
 
   return (
     <nav className={`flex items-center justify-between px-8 pt-3.5 pb-6 ${className}`}>
-      {TABS.map(tab => {
+      {tabs.map(tab => {
         const active = tab.id === activeId
         return (
           <button

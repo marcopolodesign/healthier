@@ -108,7 +108,7 @@ export default function PatientMobileLayout({ profile }) {
                         lg:w-auto lg:rounded-full lg:border lg:border-white/80
                         lg:bg-white/90 lg:backdrop-blur-[20px]
                         lg:shadow-[0_8px_30px_rgba(0,0,0,0.1)]">
-          <PatientBottomNav className="lg:gap-4 lg:px-4 lg:pt-3 lg:pb-3" />
+          <PatientBottomNav profile={profile} className="lg:gap-4 lg:px-4 lg:pt-3 lg:pb-3" />
         </div>
       )}
 
