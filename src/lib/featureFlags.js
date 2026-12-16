@@ -27,8 +27,13 @@ const FARMACIA_ALLOWLIST = [
   'lautyh10@gmail.com',
 ]
 
+// Lanzamiento (2026-12-16, Mateo): farmacia sale para todos. La allowlist queda
+// por si hay que volver a cerrarla: devolver la línea de abajo a
+// `FARMACIA_ALLOWLIST.includes(...)`.
+const FARMACIA_LANZADA = true
+
 export function farmaciaVisible(profile) {
-  if (!esProduccion) return true
+  if (!esProduccion || FARMACIA_LANZADA) return true
   return FARMACIA_ALLOWLIST.includes(String(profile?.email ?? '').trim().toLowerCase())
 }
 
