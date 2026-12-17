@@ -5,7 +5,7 @@ import {
   ArrowClockwise, UserCircle, User, CaretDown, ClipboardText,
 } from '@phosphor-icons/react'
 import { toast } from '../../components/Toast'
-import { guardarEnConsulta } from '../../lib/flowUrl'
+import { guardarEnConsulta, anotarHito } from '../../lib/flowUrl'
 import { professionalService } from '../../services/professionalService'
 import { mpService } from '../../services/mpService'
 import { consultationsService } from '../../services/consultationsService'
@@ -263,7 +263,15 @@ export default function OnDemand({ profile }) {
   // ── "Pagar" — deja el token y arranca la búsqueda ───────────────────────────
   const pedir = async (pago, pre = preconsulta) => {
     const res = await ondemandService.pedir({ vertical: verticalId, paraId: paraId && paraId !== profile.id ? paraId : null, pago, ...camposBonificar({ puedeBonificar, bonificar }), preconsulta: pre })
-    if (res?.sinProfesionales) { contarNoMatch('sin_profesionales', `sin-${Date.now()}`); setPhase('no_match'); return }
+    if (res?.sinProfesionales) {
+      // El hito con la vertical va primero (guardia del super admin, migración
+      // 271). El que dispara `track` después es el mismo hito seguido y la RPC
+      // lo descarta, así que queda uno solo, con vertical.
+      anotarHito('sin_disponibilidad', Date.now(), { vertical: verticalId })
+      contarNoMatch('sin_profesionales', `sin-${Date.now()}`)
+      setPhase('no_match')
+      return
+    }
     track('ondemand_requested', { value: price, currency: 'ARS', flow: 'paciente' })
     const p = await ondemandService.getPedido(res.requestId)
     await aplicarPedido(p ?? { id: res.requestId, status: 'pending', expiresAt: res.expiresAt })

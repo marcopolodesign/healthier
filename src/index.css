@@ -127,6 +127,11 @@
   --color-v-fisico: #6BAFCF;
   --color-v-veterinaria: #E8927C;
 
+  /* Guardia on demand (super admin, 2026-12-17): franja sin profesionales y
+     la línea fina del carril de pedidos sin vertical. */
+  --color-guardia-vacio: #E7E3DC;
+  --color-guardia-linea: #EFECE6;
+
   /* Macros — NutriPlan (proteína usa --color-brand, hidratos --color-warning) */
   --color-macro-fat: #4A90D9;
   --color-macro-fiber: #9B59B6;

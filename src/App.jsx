@@ -124,6 +124,7 @@ import SuperAdminVerticales from './pages/super-admin/Verticales'
 import SuperAdminAuditoria from './pages/super-admin/Auditoria'
 import SuperAdminMails from './pages/super-admin/Mails'
 import SuperAdminTeleclinica from './pages/super-admin/Teleclinica'
+import SuperAdminGuardia from './pages/super-admin/Guardia'
 import SuperAdminCoberturas from './pages/super-admin/Coberturas'
 import SuperAdminConsultorios from './pages/super-admin/Consultorios'
 import SuperAdminFederador from './pages/super-admin/Federador'
@@ -706,6 +707,7 @@ export default function App() {
           <Route path="/super-admin/derivaciones" element={<SuperAdminDerivaciones />} />
           <Route path="/super-admin/mails" element={<SuperAdminMails />} />
           <Route path="/super-admin/teleclinica" element={<SuperAdminTeleclinica />} />
+          <Route path="/super-admin/guardia" element={<SuperAdminGuardia />} />
           <Route path="/super-admin/coberturas" element={<SuperAdminCoberturas />} />
           <Route path="/super-admin/federador" element={<SuperAdminFederador />} />
           <Route path="/super-admin/consultorios" element={<SuperAdminConsultorios />} />
