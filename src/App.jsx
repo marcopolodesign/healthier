@@ -124,6 +124,7 @@ import SuperAdminCoberturas from './pages/super-admin/Coberturas'
 import SuperAdminConsultorios from './pages/super-admin/Consultorios'
 import SuperAdminFederador from './pages/super-admin/Federador'
 import SuperAdminTeleclinica from './pages/super-admin/Teleclinica'
+import SuperAdminGuardia from './pages/super-admin/Guardia'
 import SuperAdminSubidas from './pages/super-admin/Subidas'
 import { veSubidas, vePauta } from './lib/permisos'
 import SuperAdminUsuarios from './pages/super-admin/Usuarios'
@@ -678,6 +679,7 @@ export default function App() {
           <Route path="/super-admin/federador" element={<SuperAdminFederador />} />
           <Route path="/super-admin/consultorios" element={<SuperAdminConsultorios />} />
           <Route path="/super-admin/teleclinica" element={<SuperAdminTeleclinica />} />
+          <Route path="/super-admin/guardia" element={<SuperAdminGuardia />} />
           <Route path="/super-admin/subidas" element={<RequierePermiso permitido={veSubidas(profile)}><SuperAdminSubidas /></RequierePermiso>} />
           <Route path="/super-admin/farmacia" element={<SuperAdminFarmacia />} />
           {/* Segundo factor (TOTP). SIN link en el menú a propósito — ver lib/mfa.js. */}
