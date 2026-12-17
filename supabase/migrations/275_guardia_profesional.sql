@@ -423,7 +423,9 @@ begin
   end if;
 
   create temp table if not exists _guardia_nuevas (dia smallint, desde time, hasta time) on commit drop;
-  delete from _guardia_nuevas;
+  -- `where true`: por PostgREST corre pg_safeupdate, que rechaza un DELETE sin
+  -- WHERE ("DELETE requires a WHERE clause") — el test SQL no lo ve.
+  delete from _guardia_nuevas where true;
 
   for e in select * from jsonb_array_elements(p_franjas) loop
     begin
@@ -560,4 +562,5 @@ update public.professional_profiles
 update public.professional_profiles
    set is_on_demand = false
  where is_on_demand
-   and not guardia_manual;
+   and not guardia_manual
+   and public.guardia_fin_bloque(user_id, now()) is null;  -- re-aplicar la migración no pausa a quien está en franja
