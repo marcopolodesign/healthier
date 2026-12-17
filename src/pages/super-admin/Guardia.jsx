@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { CircleNotch } from '@phosphor-icons/react'
 import { toast } from '../../components/Toast'
 import { guardiaService } from '../../services/guardiaService'
@@ -64,15 +64,21 @@ export default function SuperAdminGuardia() {
   const hasta = inicioDia(sumarDias(dias[dias.length - 1], 1))
   const paso = esEscritorio ? (vistaEscritorio === 'semana' ? 7 : 1) : diasCelular
 
+  // Sólo vale la respuesta del último pedido: navegando rápido, una semana
+  // lenta no puede pisar a la que ya se está mirando.
+  const ultimoPedido = useRef(0)
   const cargar = useCallback(async () => {
+    const n = ++ultimoPedido.current
     setCargando(true)
     try {
-      setDatos(await guardiaService.getRango({ desde, hasta, incluirPrueba }))
+      const d = await guardiaService.getRango({ desde, hasta, incluirPrueba })
+      if (n !== ultimoPedido.current) return
+      setDatos(d)
       setAhora(Date.now())
     } catch (err) {
-      toast.error(err.message || 'No se pudo cargar la guardia')
+      if (n === ultimoPedido.current) toast.error(err.message || 'No se pudo cargar la guardia')
     } finally {
-      setCargando(false)
+      if (n === ultimoPedido.current) setCargando(false)
     }
   }, [desde.getTime(), hasta.getTime(), incluirPrueba]) // eslint-disable-line react-hooks/exhaustive-deps
 
