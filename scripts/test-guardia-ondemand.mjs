@@ -122,3 +122,13 @@ test('revisión: deduplicado por vertical, hito web no duplicado, mapeo igual al
   const pg = readFileSync(new URL('../src/pages/super-admin/Guardia.jsx', import.meta.url), 'utf8')
   assert.match(pg, /n !== ultimoPedido\.current/, 'una respuesta vieja podría pisar la semana que se mira')
 })
+
+test('276: el "Sin disponibilidad" del inicio (pantalla de la app 1.1.x y tarjeta sin nadie en línea)', () => {
+  const mig = readFileSync(new URL('../supabase/migrations/276_guardia_sin_disponibilidad_app.sql', import.meta.url), 'utf8')
+  assert.match(mig, /p_hito is null and p_url = 'app:\/sin-disponibilidad'/, 'la pantalla app:/sin-disponibilidad (app 1.1.x) dejó de contar')
+  assert.match(mig, /where public\.es_pedido_guardia\(r\.hito, r\.url, r\.via, r\.vertical\)/, 'la guardia tiene que leer con es_pedido_guardia')
+  assert.match(mig, /and not public\.es_pedido_guardia\(r\.hito, r\.url, r\.via, r\.vertical\)/, 'los recortes de 100/50 borrarían pedidos de la guardia')
+  assert.match(mig, /s\.pantalla and exists/, 'la pantalla y el hito con vertical del mismo toque se contarían dos veces')
+  const car = readFileSync(new URL('../src/components/patient/OnDemandCarousel.jsx', import.meta.url), 'utf8')
+  assert.match(car, /anotarHito\('sin_disponibilidad', Date\.now\(\), \{ vertical: v\.id \}\)/, 'la tarjeta sin nadie en línea dejó de anotar la vertical')
+})
