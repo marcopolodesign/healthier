@@ -156,9 +156,9 @@ export default function FranjasGuardia() {
 
                   {delDia.filter(f => f.k === abierta).map(f => (
                     <div key={f.k} className="flex items-center gap-2 pl-[3.25rem] pt-2">
-                      <input type="time" step={900} value={aInput(f.desde)} onChange={e => setCampo(f.k, 'desde', deInput(e.target.value, false))} className="form-input text-sm w-28" aria-label="Desde" />
+                      <input type="time" step={900} value={aInput(f.desde)} onChange={e => setCampo(f.k, 'desde', deInput(e.target.value, false))} className="form-input text-sm w-36" aria-label="Desde" />
                       <span className="text-text-tertiary">–</span>
-                      <input type="time" step={900} value={aInput(f.hasta)} onChange={e => setCampo(f.k, 'hasta', deInput(e.target.value, true))} className="form-input text-sm w-28" aria-label="Hasta" />
+                      <input type="time" step={900} value={aInput(f.hasta)} onChange={e => setCampo(f.k, 'hasta', deInput(e.target.value, true))} className="form-input text-sm w-36" aria-label="Hasta" />
                       <button
                         onClick={() => { cambiar(p => p.filter(x => x.k !== f.k)); setAbierta(null) }}
                         className="ml-auto p-1.5 text-text-secondary hover:text-danger"
