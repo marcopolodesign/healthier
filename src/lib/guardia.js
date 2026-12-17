@@ -122,12 +122,16 @@ export function normalizar(datos) {
       verticales: i.verticales ?? [],
       ini: Date.parse(i.desde),
       fin: Date.parse(i.hasta),
+      // Horario real de la conexión, sin recortar al rango pedido (panel).
+      inicioReal: Date.parse(i.inicio ?? i.desde),
+      finReal: Date.parse(i.fin ?? i.hasta),
     })),
     pedidos: (datos?.pedidos ?? []).map(p => ({ ...p, t: Date.parse(p.momento) })),
   }
 }
 
-const cubre = (i, vertical) => vertical === SIN_DATO || i.verticales.includes(vertical)
+// "Sin dato" = cualquier vertical con consulta inmediata (no quien no cubre ninguna).
+const cubre = (i, vertical) => (vertical === SIN_DATO ? i.verticales.length > 0 : i.verticales.includes(vertical))
 
 /** ¿Hubo alguien de esa vertical conectado entre a y b (ms)? */
 export function cubierto(intervalos, vertical, a, b) {

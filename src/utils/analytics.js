@@ -105,11 +105,8 @@ export function track(eventName, params = {}, cioOnlyParams = {}) {
   cioTrack(eventName, { ...params, ...cioOnlyParams })
 
   // Hito del embudo en el recorrido del paciente (migración 247). Sólo el
-  // nombre del hito: nada de los params. El "nadie aceptó" de consulta
-  // inmediata no es "Sin disponibilidad": ya queda en ondemand_requests (y la
-  // app tampoco lo anota así); anotarlo lo contaba dos veces en la guardia.
-  const esNadieAcepto = eventName === 'ondemand_no_match' && params?.cause === 'nadie_acepto'
-  if (HITO_DE_EVENTO[eventName] && !esNadieAcepto) anotarHito(HITO_DE_EVENTO[eventName])
+  // nombre del hito: nada de los params.
+  if (HITO_DE_EVENTO[eventName]) anotarHito(HITO_DE_EVENTO[eventName])
 
   window.dataLayer = window.dataLayer || []
   const { user_id: _ignoredRawId, user_type: _ignoredRawType, ...rest } = sanitize(params)
