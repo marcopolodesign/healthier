@@ -56,7 +56,7 @@ async function irASemana(page, lunes) {
   // Retrocede con ‹ hasta que el rango arranque en ese lunes (máx. 10 semanas).
   for (let i = 0; i < 10; i++) {
     const r = await page.getByTestId('guardia-rango').innerText()
-    if (r.startsWith(String(Number(lunes.slice(8, 10))))) return
+    if (r.match(/^(\d+)/)?.[1] === String(Number(lunes.slice(8, 10)))) return
     await page.getByLabel('Anterior').click()
     await page.waitForTimeout(700)
   }

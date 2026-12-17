@@ -31,7 +31,8 @@
 --              (app:/ondemand/… o /paciente/ondemand/… en la web). El de
 --              /paciente/reservar es otra cosa (turnos sin horarios) y no entra.
 --              Un hito viejo de la web sin vertical que coincide con un pedido
---              del mismo paciente (−25 min…+1 min) es el "nadie aceptó" de ese
+--              del mismo paciente (−35 min…+1 min: la web lo volvía a anotar al
+--              reabrir un pedido de hasta 30 min) es el "nadie aceptó" de ese
 --              pedido: no se cuenta dos veces.
 --            'nadie_acepto' — ondemand_requests vencido o cancelado sin que
 --              nadie lo aceptara (las cancelaciones de los primeros 5 s no
@@ -162,8 +163,10 @@ begin
          select id from public.recorrido_paciente
           where user_id = v_uid and hito is null
           order by at desc, id desc limit 100);
+    -- El "Sin disponibilidad" no se recorta (271): es la fuente de los pedidos
+    -- sin atender de la guardia y una semana pasada no puede perder puntos.
     delete from public.recorrido_paciente r
-     where r.user_id = v_uid and r.hito is not null
+     where r.user_id = v_uid and r.hito is not null and r.hito <> 'sin_disponibilidad'
        and r.id not in (
          select id from public.recorrido_paciente
           where user_id = v_uid and hito is not null
@@ -231,6 +234,9 @@ begin
   ),
   intervalos as (
     select ev.professional_id, ev.specialty,
+           ev.momento as inicio,
+           coalesce(ev.siguiente,
+                    least(now(), coalesce(pp.on_demand_last_seen_at + interval '1 hour', now()))) as fin,
            greatest(ev.momento, p_desde) as desde,
            least(coalesce(ev.siguiente,
                           -- Conexión sin cierre todavía: hasta ahora, o hasta
@@ -273,7 +279,7 @@ begin
         or not exists (
           select 1 from ondemand_requests o
            where o.patient_id = s.paciente_id
-             and o.created_at between s.momento - interval '25 minutes' and s.momento + interval '1 minute')
+             and o.created_at between s.momento - interval '35 minutes' and s.momento + interval '1 minute')
   ),
   nadie as (
     select o.id::text as id, 'nadie_acepto'::text as tipo, o.created_at as momento, o.patient_id as paciente_id,
@@ -309,7 +315,7 @@ begin
     'intervalos', coalesce((
       select jsonb_agg(jsonb_build_object(
                'professional_id', i.professional_id, 'nombre', i.full_name, 'specialty', i.specialty,
-               'verticales', i.verticales, 'desde', i.desde, 'hasta', i.hasta) order by i.desde)
+               'verticales', i.verticales, 'desde', i.desde, 'hasta', i.hasta, 'inicio', i.inicio, 'fin', i.fin) order by i.desde)
         from intervalos_ok i), '[]'::jsonb),
     'pedidos', coalesce((
       select jsonb_agg(jsonb_build_object(

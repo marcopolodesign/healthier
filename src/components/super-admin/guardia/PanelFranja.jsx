@@ -76,7 +76,7 @@ export default function PanelFranja({ seleccion, verticales, intervalos, pedidos
                 <p className="truncate text-text-primary">{i.nombre || 'Sin nombre'}</p>
                 <p className="text-sm text-text-tertiary">{i.verticales.map(nombreDe).filter(Boolean).join(' · ')}</p>
               </div>
-              <span className="shrink-0 text-text-secondary tabular-nums">{hora(i.ini)}–{hora(i.fin)}</span>
+              <span className="shrink-0 text-text-secondary tabular-nums">{hora(i.inicioReal)}–{hora(i.finReal)}</span>
             </div>
           ))}
         </section>
