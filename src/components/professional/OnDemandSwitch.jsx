@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Lightning, CircleNotch } from '@phosphor-icons/react'
 import { disponibilidadService, textosGuardia } from '../../services/disponibilidadService'
@@ -19,12 +19,16 @@ import { toast } from '../Toast'
 export default function OnDemandSwitch({ profileId, value, onChange }) {
   const [estado, setEstado] = useState(null)
   const [saving, setSaving] = useState(false)
+  // Una lectura que arrancó antes de la última escritura trae el valor viejo y
+  // se descarta (si no, el refresco pisaba el resultado del switch).
+  const escrituras = useRef(0)
 
   const cargar = useCallback(() => {
     if (!profileId) return
+    const desde = escrituras.current
     // Un error de lectura es "no sé", nunca "apagado": se reintenta al minuto.
     disponibilidadService.estado()
-      .then(e => { if (e) { setEstado(e); onChange?.(Boolean(e.disponible)) } })
+      .then(e => { if (e && desde === escrituras.current) { setEstado(e); onChange?.(Boolean(e.disponible)) } })
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId])
@@ -38,7 +42,7 @@ export default function OnDemandSwitch({ profileId, value, onChange }) {
 
   // Prendido desde afuera (el modal "¿Estás disponible…?" del Inicio): releer.
   useEffect(() => {
-    if (estado && value != null && Boolean(value) !== Boolean(estado.disponible)) cargar()
+    if (!saving && estado && value != null && Boolean(value) !== Boolean(estado.disponible)) cargar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
 
@@ -47,6 +51,7 @@ export default function OnDemandSwitch({ profileId, value, onChange }) {
   const toggle = async () => {
     if (saving || !estado) return
     const next = !on
+    escrituras.current += 1
     setSaving(true)
     onChange?.(next)
     try {

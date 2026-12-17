@@ -45,18 +45,24 @@ export function horaBA(iso) {
   return new Intl.DateTimeFormat('es-AR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
 }
 
-function diaISO(d) {
-  const w = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(d)
-  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(w) + 1
+/** Fecha calendario en Buenos Aires como número de días (para restar). */
+function diaCalendario(d) {
+  const [y, m, dd] = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).split('-').map(Number)
+  return Date.UTC(y, m - 1, dd) / 86_400_000
 }
 
-/** "hoy 9:00" / "mañana 9:00" / "lun 9:00". */
-export function cuandoBA(iso, hoy) {
-  const dia = diaISO(new Date(iso))
+/** "hoy 9:00" / "mañana 9:00" / "lun 9:00" (esta semana) / "jue 24/12 9:00". */
+export function cuandoBA(iso, ahora = new Date()) {
+  const d = new Date(iso)
+  const dif = diaCalendario(d) - diaCalendario(ahora)
   const hora = horaBA(iso).replace(/^0/, '')
-  if (dia === hoy) return `hoy ${hora}`
-  if (dia === (hoy % 7) + 1) return `mañana ${hora}`
-  return `${DIAS_CORTOS[dia]} ${hora}`
+  if (dif === 0) return `hoy ${hora}`
+  if (dif === 1) return `mañana ${hora}`
+  const w = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(d)
+  const dia = DIAS_CORTOS[['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(w) + 1]
+  if (dif > 1 && dif < 7) return `${dia} ${hora}`
+  const fecha = new Intl.DateTimeFormat('es-AR', { timeZone: TZ, day: 'numeric', month: 'numeric' }).format(d)
+  return `${dia} ${fecha} ${hora}`
 }
 
 function horaCorta(h) {
@@ -85,7 +91,7 @@ export function resumenFranjas(franjas) {
 /** Título y detalle del estado, iguales a la barra de la app. */
 export function textosGuardia(e) {
   if (!e) return { titulo: 'Consulta inmediata', detalle: 'Cargando…' }
-  const proxima = e.proxima ? `Próxima franja: ${cuandoBA(e.proxima, e.dia)}` : null
+  const proxima = e.proxima ? `Próxima franja: ${cuandoBA(e.proxima)}` : null
   switch (e.modo) {
     case 'franja': {
       const r = resumenFranjas(e.franjas)
