@@ -50,6 +50,7 @@ const MORE_GROUPS = [
     links: [
       { path: '/super-admin/auditoria', icon: Eye, label: 'Auditoría HC', sub: 'Accesos a historias clínicas' },
       { path: '/super-admin/teleclinica', icon: Lightning, label: 'Teleclínica', sub: 'Pedidos de consulta inmediata' },
+      { path: '/super-admin/guardia', icon: CalendarDots, label: 'Guardia', sub: 'Cobertura de consulta inmediata por franja' },
       { path: '/super-admin/mails', icon: EnvelopeSimple, label: 'Mails', sub: 'Qué salió y qué falló' },
       { path: '/guia/super-admin', icon: BookOpenText, label: 'Guía de uso', sub: 'Cada pantalla, explicada' },
     ],

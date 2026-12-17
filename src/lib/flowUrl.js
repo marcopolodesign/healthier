@@ -320,12 +320,16 @@ export function seguirRecorridoDelPaciente(activo, client) {
   return null
 }
 
-/** Hito del embudo en la pantalla actual. Sólo con un paciente logueado. */
-export function anotarHito(hito, ahora = Date.now()) {
+/**
+ * Hito del embudo en la pantalla actual. Sólo con un paciente logueado.
+ * `vertical` (migración 271): la vertical pedida, para el "Sin disponibilidad"
+ * de consulta inmediata — la usa el calendario de guardia del super admin.
+ */
+export function anotarHito(hito, ahora = Date.now(), { vertical } = {}) {
   if (!seguir || !HITOS[hito]) return null
   const url = ultimaPantalla?.url ?? (typeof window !== 'undefined' ? urlLimpia(window.location) : '')
   if (!url) return null
-  return enviarABase({ url, name: HITOS[hito], at: ahoraISO(ahora), via: 'web', hito })
+  return enviarABase({ url, name: HITOS[hito], at: ahoraISO(ahora), via: 'web', hito, ...(vertical ? { vertical } : {}) })
 }
 
 // ── Guardado en la base (siempre best-effort: nunca rompe el alta ni la reserva) ──

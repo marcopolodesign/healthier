@@ -77,6 +77,7 @@ const NAV_BY_ROLE = {
     },
     { to: '/super-admin/auditoria',              icon: Eye,             label: 'Auditoría HC' },
     { to: '/super-admin/teleclinica',            icon: Lightning,       label: 'Teleclínica' },
+    { to: '/super-admin/guardia',                icon: CalendarDots,    label: 'Guardia' },
     { to: '/super-admin/mails',                  icon: EnvelopeSimple,  label: 'Mails' },
     { to: '/super-admin/subidas',                icon: UploadSimple,    label: 'Subidas', permiso: 'subidas' },
     {
