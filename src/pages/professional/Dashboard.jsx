@@ -21,6 +21,7 @@ import AvisoComision from '../../components/professional/AvisoComision'
 import { comisionService, formatTasa } from '../../services/comisionService'
 import PatientWaitingBadge from '../../components/professional/PatientWaitingBadge'
 import LlegadaBadge, { useLlegadas } from '../../components/professional/LlegadaPaciente'
+import { disponibilidadService } from '../../services/disponibilidadService'
 import OnDemandSwitch from '../../components/professional/OnDemandSwitch'
 import PedidosOndemand from '../../components/professional/PedidosOndemand'
 import PedidosDeRecetaAviso from '../../components/professional/PedidosDeRecetaAviso'
@@ -705,7 +706,8 @@ export default function ProfessionalDashboard({ profile }) {
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
             Si lo activás, los pacientes que necesiten atención ahora te pueden llegar
-            directo. Dura una hora y podés apagarlo cuando quieras desde el panel.
+            directo. Queda activo hasta que lo apagues. Para atender en horarios fijos,
+            cargá tus franjas en Configuración › Consulta inmediata.
           </p>
           <div className="flex flex-col-reverse sm:flex-row gap-3">
             <button
@@ -724,7 +726,7 @@ export default function ProfessionalDashboard({ profile }) {
                   // llamadas a mano y el ping se había olvidado, así que el
                   // profesional apretaba "Activar", leía "Estás disponible" y
                   // quedaba invisible para todo el mundo.
-                  await professionalService.setOnDemand(profile.id, true)
+                  await disponibilidadService.cambiar(true)
                   // Los tres consumidores del mismo dato, juntos: el estado del
                   // dashboard, el switch de arriba (que lee de `onDemandOn`) y
                   // el latido del layout. Faltaba avisarle a los dos últimos,

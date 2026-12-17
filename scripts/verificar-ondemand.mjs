@@ -25,6 +25,14 @@
  * ahora mismo?", y por eso conviene correrlo **todos los días**, no sólo
  * después de un deploy: la vigencia vence sola con el paso del tiempo.
  *
+ * **Desde la guardia (migración 275, 2026-12-17)** la disponibilidad ya no vence
+ * sola: la decide la base con las franjas semanales y el switch manual, e
+ * `is_on_demand` + la vigencia son un espejo que renueva el cron
+ * `guardia-sincronizar` cada minuto. Con la 275 aplicada, el chequeo además se
+ * pone en rojo ante lo que rompería eso en silencio: el cron parado o fallando,
+ * y el espejo desfasado de la regla (`guardia_disponible`) por más de 2 minutos.
+ * "Nadie de guardia" sigue siendo un aviso, no una falla.
+ *
  * Sólo lee. No escribe una sola fila, no toca Mercado Pago, no crea consultas.
  */
 import { readFileSync } from 'node:fs'
@@ -80,6 +88,33 @@ const SQL_SIN_VIGENCIA = `
    order by p.email
 `
 
+// ¿Está la 275? Sin ella (producción antes del pase) no hay guardia que revisar.
+const SQL_TIENE_GUARDIA = `select to_regprocedure('public.guardia_disponible(uuid,timestamptz)') is not null as hay`
+
+// El espejo contra la regla. Se ignoran los últimos 2 minutos (el cron corre
+// cada minuto, así que en el borde de una franja puede haber un minuto de atraso).
+const SQL_DESFASADOS = `
+  select p.email, pp.specialty, pp.is_on_demand,
+         public.guardia_disponible(pp.user_id, now()) as regla,
+         public.guardia_disponible(pp.user_id, now() - interval '2 minutes') as regla_antes,
+         pp.on_demand_last_seen_at
+    from professional_profiles pp
+    join profiles p on p.id = pp.user_id
+   where (pp.is_on_demand is distinct from public.guardia_disponible(pp.user_id, now())
+          and pp.is_on_demand is distinct from public.guardia_disponible(pp.user_id, now() - interval '2 minutes'))
+      or (pp.is_on_demand and (pp.on_demand_last_seen_at is null
+                               or pp.on_demand_last_seen_at < now() - interval '15 minutes'))
+   order by p.email
+`
+
+const SQL_CRON = `
+  select j.active,
+         (select max(d.start_time) from cron.job_run_details d where d.jobid = j.jobid and d.status = 'succeeded') as ultimo_ok,
+         (select d.status || ': ' || coalesce(d.return_message, '') from cron.job_run_details d
+           where d.jobid = j.jobid order by d.start_time desc limit 1) as ultimo
+    from cron.job j where j.jobname = 'guardia-sincronizar'
+`
+
 let fallas = 0
 const ok   = (m) => console.log(`   ✅ ${m}`)
 const mal  = (m) => { fallas++; console.log(`   ❌ ${m}`) }
@@ -123,8 +158,8 @@ async function revisar(nombre, { ref }) {
    *
    *  - Nadie prendió el switch → aviso. Es una decisión de las personas, no una
    *    falla del software. Con un pool de un médico, es lo normal de madrugada.
-   *  - Prendido y la vigencia venció hace rato → aviso. El TTL de una hora
-   *    funcionando como corresponde.
+   *  - Prendido y la vigencia venció hace rato → aviso. Antes de la 275 era el
+   *    TTL de una hora; con la guardia, el espejo lo revisa `revisarGuardia`.
    *  - Prendido y la vigencia **nunca se escribió** (`NULL`) → ❌ falla. Ése es
    *    el bug del 2026-09-03: el profesional cree que está disponible, y no hay
    *    forma de que el paciente lo vea nunca, ni esperando.
@@ -139,7 +174,7 @@ async function revisar(nombre, { ref }) {
       mal(`${v.vertical}: ${sinLatido} con el switch prendido y la vigencia SIN ESCRIBIR — ` +
           'creen estar disponibles y el paciente no los va a ver nunca (bug, no espera)')
     } else if (declarados > 0) {
-      aviso(`${v.vertical}: 0 ahora — ${declarados} con el switch prendido pero sin abrir la app en la última hora`)
+      aviso(`${v.vertical}: 0 ahora — ${declarados} con el switch prendido y sin vigencia en la última hora`)
     } else {
       aviso(`${v.vertical}: nadie con el switch prendido — no hay a quién ofrecerle al paciente`)
     }
@@ -163,6 +198,33 @@ async function revisar(nombre, { ref }) {
     for (const h of huerfanos) nota(`${h.email} (${h.specialty})`)
     nota('se curan solos la próxima vez que abran su panel con el switch prendido')
   }
+
+  try {
+    await revisarGuardia(ref)
+  } catch (e) {
+    mal(`no se pudo revisar la guardia: ${e.message}`)
+  }
+}
+
+async function revisarGuardia(ref) {
+  const [{ hay }] = await consultar(ref, SQL_TIENE_GUARDIA)
+  if (!hay) return nota('sin la migración 275 (guardia) en esta base — se revisa sólo la vigencia de 1 hora')
+
+  console.log('\n▸ Guardia (275): el cron que mantiene el espejo')
+  const cron = await consultar(ref, SQL_CRON)
+  if (!cron.length) mal('no existe el cron guardia-sincronizar — las franjas no prenden ni apagan a nadie')
+  else if (!cron[0].active) mal('el cron guardia-sincronizar está desactivado')
+  else if (!cron[0].ultimo_ok || Date.now() - new Date(cron[0].ultimo_ok).getTime() > 5 * 60_000) {
+    mal(`el cron guardia-sincronizar no corre bien hace más de 5 min (último: ${cron[0].ultimo ?? 'nunca'})`)
+  } else ok('guardia-sincronizar corrió bien en los últimos 5 minutos')
+
+  console.log('\n▸ Guardia (275): espejo contra la regla')
+  const desf = await consultar(ref, SQL_DESFASADOS)
+  if (!desf.length) ok('todos los profesionales figuran como dice su guardia')
+  else {
+    mal(`${desf.length} con la disponibilidad desfasada de su guardia (el paciente ve otra cosa que la regla):`)
+    for (const d of desf) nota(`${d.email} (${d.specialty}) · figura ${d.is_on_demand ? 'disponible' : 'no disponible'}, la regla dice ${d.regla ? 'disponible' : 'no disponible'}`)
+  }
 }
 
 const pedido = process.argv[2]
@@ -173,5 +235,5 @@ for (const [nombre, cfg] of Object.entries(ENTORNOS)) {
 
 console.log(fallas === 0
   ? '\n✅ La consulta inmediata tiene con quién atender.\n'
-  : `\n❌ ${fallas} vertical(es) sin profesionales disponibles. La consulta inmediata no funciona ahí.\n`)
+  : `\n❌ ${fallas} falla(s) en la consulta inmediata (ver arriba).\n`)
 process.exit(fallas === 0 ? 0 : 1)

@@ -43,8 +43,6 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const BUSQUEDA_MS = 4 * 60 * 1000
 /** Techo de "seguir buscando", desde que se pidió. */
 const BUSQUEDA_MAX_MS = 20 * 60 * 1000
-/** Mismo criterio que ON_DEMAND_PRESENCE_TTL_MS. */
-const PRESENCIA_MS = 60 * 60 * 1000
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -123,18 +121,15 @@ async function especialidadesDe(db: Db, vertical: string): Promise<string[]> {
   return [...new Set([...propias, ...(TAMBIEN_SUENA[vertical] ?? [])])]
 }
 
+// La regla de quién puede tomar un pedido vive en la base (guardia de la 275:
+// franja o switch manual, menos el apagado temporal): acá sólo se cuenta.
 async function cuantosElegibles(db: Db, especialidades: string[], excluir: string): Promise<number> {
-  const { count } = await db
-    .from('professional_profiles')
-    .select('user_id', { count: 'exact', head: true })
-    .in('specialty', especialidades)
-    .eq('is_on_demand', true)
-    .eq('is_verified', true)
-    .eq('is_active', true)
-    .eq('mp_connected', true)
-    .gte('on_demand_last_seen_at', new Date(Date.now() - PRESENCIA_MS).toISOString())
-    .neq('user_id', excluir)
-  return count ?? 0
+  const { data, error } = await db.rpc('contar_elegibles_ondemand', {
+    p_especialidades: especialidades,
+    p_excluir: excluir,
+  })
+  if (error) throw new Error(`contar_elegibles_ondemand: ${error.message}`)
+  return Number(data ?? 0)
 }
 
 Deno.serve(async (req) => {

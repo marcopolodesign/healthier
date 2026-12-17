@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Trash, Clock, CurrencyCircleDollar, Bank, VideoCamera, Buildings, MapPin, CheckCircle, Warning, LinkSimple, Signature } from '@phosphor-icons/react'
+import { Plus, Trash, Clock, CurrencyCircleDollar, Bank, VideoCamera, Buildings, MapPin, CheckCircle, Warning, LinkSimple, Signature, Lightning } from '@phosphor-icons/react'
+import FranjasGuardia from '../../components/professional/FranjasGuardia'
 import MercadoPagoMark from '../../components/icons/MercadoPagoMark'
 import { professionalService } from '../../services/professionalService'
 import { consultationTypesService } from '../../services/consultationTypesService'
@@ -43,6 +44,9 @@ const DAYS = [
 
 const TABS = [
   { id: 'horarios', label: 'Horarios', icon: Clock },
+  // Las franjas de guardia de la consulta inmediata (migración 275). Distinto de
+  // "Horarios" (turnos agendados).
+  { id: 'inmediata', label: 'Consulta inmediata', icon: Lightning },
   { id: 'tarifas',  label: 'Tarifas',  icon: CurrencyCircleDollar },
   { id: 'cuenta',   label: 'Cuenta',   icon: Bank },
   // Sólo para las especialidades habilitadas a recetar (migración 116): a un
@@ -333,17 +337,17 @@ export default function Configuracion({ profile }) {
       <div>
         <h1 className="text-2xl font-bold text-text-primary">Configuración</h1>
         <p className="text-text-secondary mt-1">
-          Horarios de atención, tarifas, datos de cobro{recetaHabilitada ? ' y tu firma' : ''}
+          Horarios de atención, consulta inmediata, tarifas, datos de cobro{recetaHabilitada ? ' y tu firma' : ''}
         </p>
       </div>
 
       {/* Tab bar */}
-      <div className="flex gap-1 bg-bg-surface rounded-xl p-1">
+      <div className="flex gap-1 bg-bg-surface rounded-xl p-1 overflow-x-auto">
         {tabsVisibles.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all ${
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-all ${
               tabActiva === id
                 ? 'bg-white text-text-primary shadow-sm'
                 : 'text-text-secondary hover:text-text-primary'
@@ -354,6 +358,8 @@ export default function Configuracion({ profile }) {
           </button>
         ))}
       </div>
+
+      {tabActiva === 'inmediata' && <FranjasGuardia />}
 
       {/* ── HORARIOS TAB ── */}
       {tabActiva === 'horarios' && (

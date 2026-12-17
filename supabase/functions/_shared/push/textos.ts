@@ -60,6 +60,11 @@ export type Datos = {
   /** Novedades de la consulta (migración 198): qué cargó el profesional. */
   receta?: boolean
   indicaciones?: boolean
+  /** Consulta inmediata (275): el pedido y cuánto falta para que venza. */
+  requestId?: string
+  expiraEn?: string | null
+  /** Nombre visible del área (vertical_settings.nombre). */
+  verticalNombre?: string | null
   /** Estado de la consulta y si el paciente ya la calificó: deciden a qué pantalla lleva. */
   status?: string | null
   yaCalifico?: boolean
@@ -483,6 +488,24 @@ export const AVISOS = {
       body: d.scheduledAt ? `Tu próxima consulta es a las ${hora(d.scheduledAt)}.` : 'Tenés una consulta pronto.',
       url: '/profesional/agenda',
     }),
+  },
+
+  // Urgente (migración 275): canal propio en Android y time-sensitive en iOS.
+  // Sin el motivo del paciente: el texto viaja por Expo/Apple/Google y se ve en
+  // la pantalla bloqueada; el motivo se lee recién al abrir el pedido.
+  'pro-consulta-inmediata': {
+    para: 'profesional' as Destinatario,
+    urgente: true,
+    cuando: 'Entra un pedido de consulta inmediata y el profesional está de guardia (franja o switch manual). Les suena a todos los elegibles a la vez.',
+    build: (d: Datos): Aviso => {
+      const area = d.verticalNombre ?? (d.vertical ? d.vertical.charAt(0).toUpperCase() + d.vertical.slice(1) : null)
+      const min = d.expiraEn ? Math.max(1, Math.ceil((new Date(d.expiraEn).getTime() - Date.now()) / 60_000)) : null
+      return {
+        title: area ? `Consulta inmediata · ${area}` : 'Consulta inmediata',
+        body: min ? `Un paciente busca atención ahora. Responder en ${min} min.` : 'Un paciente busca atención ahora.',
+        url: d.requestId ? `/profesional/dashboard?pedido=${d.requestId}` : '/profesional/dashboard',
+      }
+    },
   },
 
   'pro-disponibilidad-por-vencer': {
