@@ -68,6 +68,8 @@ declare
   v_at      timestamptz;
   v_ult_url text;
   v_ult_hito text;
+  v_ult_vert text;
+  v_ult_at timestamptz;
   v_n       int := 0;
 begin
   if v_uid is null then
@@ -133,10 +135,19 @@ begin
        order by at desc, id desc limit 1;
       if found and v_ult_url = v_url then continue; end if;
     else
-      select hito into v_ult_hito from public.recorrido_paciente
+      select hito, vertical, at into v_ult_hito, v_ult_vert, v_ult_at from public.recorrido_paciente
        where user_id = v_uid
        order by at desc, id desc limit 1;
-      if found and v_ult_hito is not distinct from v_hito then continue; end if;
+      -- Con vertical (271) cada intento cuenta: sólo se descarta el mismo
+      -- hito con la misma vertical a menos de 30 s (doble disparo). Sin
+      -- vertical, como siempre: el mismo hito seguido no se repite — así el
+      -- hito que la web manda por `track` justo después del que lleva la
+      -- vertical no duplica.
+      if found and v_ult_hito is not distinct from v_hito
+         and (v_vert is null
+              or (v_ult_vert is not distinct from v_vert
+                  and abs(extract(epoch from (v_at - v_ult_at))) < 30))
+      then continue; end if;
     end if;
 
     insert into public.recorrido_paciente (user_id, at, url, name, via, hito, vertical)
@@ -195,17 +206,15 @@ begin
       from vertical_settings vs
      where vs.tipo = 'vertical' and vs.enabled and vs.ondemand_price is not null
   ),
-  -- Especialidad → vertical. Una subespecialidad hereda la de su padre. A
-  -- Clínica también le suena Pediatría (ondemand-despacho, TAMBIEN_SUENA).
+  -- Especialidad → vertical, igual que ondemand-despacho (especialidadesDe):
+  -- sólo especialidades de primer nivel, y a Clínica también le suena el slug
+  -- 'pediatria' (TAMBIEN_SUENA).
   esp as (
-    select s.slug, coalesce(s.vertical_id, padre.vertical_id) as vertical
+    select s.slug, s.vertical_id as vertical
       from specialties s
-      left join specialties padre on padre.id = s.parent_id
-     where coalesce(s.vertical_id, padre.vertical_id) is not null
+     where s.parent_id is null and s.vertical_id is not null
     union
-    select s.slug, 'clinica'
-      from specialties s
-     where s.vertical_id = 'pediatria' and s.parent_id is null
+    select 'pediatria', 'clinica'
   ),
   ev as (
     select e.professional_id, e.specialty, e.evento, e.momento,
@@ -216,6 +225,9 @@ begin
      where e.momento < p_hasta
        and e.momento >= p_desde - interval '30 days'
        and (p_incluir_prueba or (not e.es_prueba and not coalesce(pp.solo_pruebas, false) and not coalesce(pr.es_prueba, false)))
+       -- Sólo quien el despacho haría sonar (verificado, activo, con MP). Es
+       -- el estado de hoy, no el del momento: la base no guarda el histórico.
+       and pp.is_verified and pp.is_active and pp.mp_connected
   ),
   intervalos as (
     select ev.professional_id, ev.specialty,
@@ -242,7 +254,7 @@ begin
     select r.id::text as id, 'sin_disponibilidad'::text as tipo, r.at as momento, r.user_id as paciente_id,
            coalesce(r.vertical,
                     case when r.via = 'web' then substring(r.url from '/paciente/ondemand/([a-z_]+)') end) as vertical,
-           r.vertical is not null as vertical_guardada
+           r.vertical is not null as vertical_guardada, r.via
       from recorrido_paciente r
       join profiles pa on pa.id = r.user_id
      where r.hito = 'sin_disponibilidad'
@@ -251,11 +263,13 @@ begin
        and (p_incluir_prueba or not coalesce(pa.es_prueba, false))
   ),
   sin_disp_ok as (
-    -- Un hito viejo sin vertical guardada que coincide con un pedido del mismo
-    -- paciente es el "nadie aceptó" de ese pedido (la web anotaba los dos con
-    -- el mismo hito): ya cuenta por ondemand_requests.
+    -- Un hito WEB viejo sin vertical guardada que coincide con un pedido del
+    -- mismo paciente es el "nadie aceptó" de ese pedido (la web lo anotaba
+    -- con el mismo hito hasta la 271): ya cuenta por ondemand_requests. La app
+    -- nunca lo hizo, así que sus hitos cuentan siempre.
     select s.* from sin_disp s
      where s.vertical_guardada
+        or s.via is distinct from 'web'
         or not exists (
           select 1 from ondemand_requests o
            where o.patient_id = s.paciente_id

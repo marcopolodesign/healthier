@@ -107,3 +107,15 @@ test('cableado: la vertical del "Sin disponibilidad" y la RPC sólo para super a
     assert.doesNotMatch(src, /shadow-|border-l-/, `${f} tiene sombras o barrita lateral`)
   }
 })
+
+test('revisión: deduplicado por vertical, hito web no duplicado, mapeo igual al despacho, sin carreras', () => {
+  const mig = readFileSync(new URL('../supabase/migrations/271_guardia_ondemand.sql', import.meta.url), 'utf8')
+  assert.match(mig, /v_ult_vert is not distinct from v_vert/, 'un "Sin disponibilidad" con vertical tras uno sin vertical se descartaría')
+  assert.match(mig, /s\.via is distinct from 'web'/, 'el descarte por pedido coincidente tiene que ser sólo para la web')
+  assert.match(mig, /where s\.parent_id is null and s\.vertical_id is not null/, 'el mapeo especialidad → vertical tiene que ser el del despacho')
+  assert.match(mig, /pp\.is_verified and pp\.is_active and pp\.mp_connected/, 'sólo cuenta quien el despacho haría sonar')
+  const an = readFileSync(new URL('../src/utils/analytics.js', import.meta.url), 'utf8')
+  assert.match(an, /cause === 'nadie_acepto'/, 'el "nadie aceptó" web volvería a contarse como Sin disponibilidad')
+  const pg = readFileSync(new URL('../src/pages/super-admin/Guardia.jsx', import.meta.url), 'utf8')
+  assert.match(pg, /n !== ultimoPedido\.current/, 'una respuesta vieja podría pisar la semana que se mira')
+})
