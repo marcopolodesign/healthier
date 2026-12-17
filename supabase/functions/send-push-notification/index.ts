@@ -318,10 +318,13 @@ Deno.serve(async (req: Request) => {
     const expoErrors: string[] = []
     const entregas: Array<{ id: string; token: string }> = []
     if (tokens?.length) {
-      // Urgente (consulta inmediata, 275): canal de alta prioridad en Android
-      // (lo crea la app: `consulta-inmediata`), time-sensitive en iOS (sin
-      // critical alerts ni CallKit) y vence con el pedido. El sonido propio
-      // necesita un build nativo; hasta entonces suena el de siempre.
+      // Urgente (consulta inmediata, 275): prioridad alta, time-sensitive en iOS
+      // (sin critical alerts ni CallKit) y vence con el pedido. Va por el canal
+      // `default` de Android (ya es de importancia MAX): si se manda un
+      // channelId que el teléfono no creó —apps viejas, o la nueva antes de
+      // registrar el push— Android descarta el aviso. El canal propio
+      // `consulta-inmediata` lo crea la app; pasar a usarlo junto con el build
+      // nativo del sonido propio. El sonido propio también espera ese build.
       const urgente = !!(tipo && (AVISOS[tipo] as { urgente?: boolean } | undefined)?.urgente)
       const ttl = urgente && typeof payloadIn.expiraEn === 'string'
         ? Math.max(30, Math.round((new Date(payloadIn.expiraEn).getTime() - Date.now()) / 1000))
@@ -336,7 +339,6 @@ Deno.serve(async (req: Request) => {
         sound: 'default',
         ...(urgente ? {
           priority: 'high',
-          channelId: 'consulta-inmediata',
           interruptionLevel: 'time-sensitive',
           ...(ttl ? { ttl } : {}),
         } : {}),

@@ -66,7 +66,7 @@ create policy guardia_franjas_select on public.guardia_franjas
   using (professional_id = auth.uid() or public.get_my_role() in ('admin', 'super_admin'));
 
 -- Escritura sólo por la función (valida y resincroniza en la misma transacción).
-revoke insert, update, delete on public.guardia_franjas from anon, authenticated;
+revoke all on public.guardia_franjas from anon, authenticated;
 grant select on public.guardia_franjas to authenticated;
 
 alter table public.professional_profiles
@@ -192,7 +192,24 @@ begin
 
   v_fin := public.guardia_fin_bloque(new.user_id, now());
 
-  if tg_op = 'INSERT' or new.is_on_demand is distinct from old.is_on_demand then
+  -- `guardia_manual` y `guardia_pausa_hasta` las escriben sólo las RPC de la
+  -- guardia (marcan `healthier.guardia_rpc`). Cualquier otro guardado de la ficha
+  -- —el upsert de Configuración manda la fila entera, leída quizá hace rato— las
+  -- trae de vuelta como estaban: si no, guardar Tarifas apagaba la guardia.
+  if coalesce(current_setting('healthier.guardia_rpc', true), '') <> 'on' then
+    if tg_op = 'UPDATE' then
+      new.guardia_manual      := old.guardia_manual;
+      new.guardia_pausa_hasta := old.guardia_pausa_hasta;
+    else
+      new.guardia_manual      := false;
+      new.guardia_pausa_hasta := null;
+    end if;
+  end if;
+
+  -- Escribir `is_on_demand` es el switch (las apps viejas prenden/apagan así).
+  -- En un INSERT sólo cuenta prender: un alta con el valor por defecto no es "apagar".
+  if (tg_op = 'INSERT' and coalesce(new.is_on_demand, false))
+     or (tg_op = 'UPDATE' and new.is_on_demand is distinct from old.is_on_demand) then
     if coalesce(new.is_on_demand, false) then
       new.guardia_pausa_hasta := null;
       if v_fin is null then new.guardia_manual := true; end if;
@@ -289,18 +306,18 @@ begin
 end;
 $$;
 
--- `professional_offline()` borraba la vigencia sin tocar el switch (066). Ahora
--- es apagar, con las mismas reglas que el switch.
+-- `professional_offline()` borraba la vigencia sin tocar el switch (066). Queda
+-- sin efecto: el switch es la única forma de apagar.
 create or replace function public.professional_offline()
 returns void
 language plpgsql
 security invoker
 as $$
 begin
-  update public.professional_profiles
-     set is_on_demand = false
-   where user_id = auth.uid()
-     and is_on_demand;
+  -- No-op a propósito. Las apps anteriores a la guardia la llamaban cuando
+  -- leían el switch apagado (incluso por un error de red): con el modelo nuevo
+  -- eso pausaba la franja. Apagar es `guardia_cambiar(false)`.
+  return;
 end;
 $$;
 
@@ -374,6 +391,10 @@ set search_path to 'public'
 as $$
 begin
   if auth.uid() is null then raise exception 'guardia_cambiar: sin sesión' using errcode = '42501'; end if;
+  -- Primero el espejo al día: en el primer minuto de una franja (antes del cron)
+  -- is_on_demand todavía dice false y "apagar" no habría puesto la pausa.
+  perform public.guardia_sincronizar(auth.uid());
+  perform set_config('healthier.guardia_rpc', 'on', true);
   -- Forzar la acción aunque el espejo ya tenga ese valor (ej. "prender" dentro
   -- de franja en pausa, donde is_on_demand ya está en false y pasa a true).
   update professional_profiles
@@ -389,6 +410,7 @@ begin
        and not guardia_manual
        and public.guardia_fin_bloque(auth.uid(), now()) is null;
   end if;
+  perform set_config('healthier.guardia_rpc', 'off', true);
   return public.guardia_estado(auth.uid());
 end;
 $$;
@@ -455,17 +477,21 @@ begin
     raise exception 'GUARDIA_SUPERPUESTAS: hay franjas superpuestas en el mismo día' using errcode = '22023';
   end if;
 
+  -- Un guardado por vez por profesional (web y app a la vez dejaban la unión).
+  perform 1 from professional_profiles where user_id = v_user for update;
   delete from guardia_franjas where professional_id = v_user;
   insert into guardia_franjas (professional_id, dia, desde, hasta)
   select v_user, dia, desde, hasta from _guardia_nuevas;
 
   -- La pausa era del bloque viejo: si las franjas cambian, deja de valer lo que
   -- no siga cayendo dentro de una franja nueva.
+  -- La pausa dura hasta el fin del bloque NUEVO (o se va si ya no hay bloque).
+  perform set_config('healthier.guardia_rpc', 'on', true);
   update professional_profiles
-     set guardia_pausa_hasta = null
+     set guardia_pausa_hasta = public.guardia_fin_bloque(v_user, now())
    where user_id = v_user
-     and guardia_pausa_hasta is not null
-     and public.guardia_fin_bloque(v_user, now()) is null;
+     and guardia_pausa_hasta is not null;
+  perform set_config('healthier.guardia_rpc', 'off', true);
 
   perform public.guardia_sincronizar(v_user);
   return public.guardia_estado(v_user);
@@ -554,13 +580,21 @@ $$;
 -- Quien tenía la vigencia viva queda prendido a mano (sin vencimiento, como pidió
 -- Mateo). Quien tenía el switch prendido pero ya vencido no estaba disponible
 -- para nadie: se apaga, no se le inventa una disponibilidad que no declaró.
-update public.professional_profiles
-   set guardia_manual = true
- where is_on_demand
-   and on_demand_last_seen_at >= now() - interval '1 hour';
-
-update public.professional_profiles
-   set is_on_demand = false
- where is_on_demand
-   and not guardia_manual
-   and public.guardia_fin_bloque(user_id, now()) is null;  -- re-aplicar la migración no pausa a quien está en franja
+do $$
+begin
+  perform set_config('healthier.guardia_rpc', 'on', true);
+  update public.professional_profiles
+     set guardia_manual = true
+   where is_on_demand
+     and on_demand_last_seen_at >= now() - interval '1 hour'
+     -- re-aplicar la migración no convierte en manual a quien ya usa franjas
+     and not exists (select 1 from public.guardia_franjas f where f.professional_id = user_id);
+  
+  update public.professional_profiles
+     set is_on_demand = false
+   where is_on_demand
+     and not guardia_manual
+     and public.guardia_fin_bloque(user_id, now()) is null;  -- re-aplicar la migración no pausa a quien está en franja
+  perform set_config('healthier.guardia_rpc', 'off', true);
+end;
+$$;

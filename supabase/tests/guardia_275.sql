@@ -19,6 +19,7 @@ declare
   v_fin    timestamptz;
   v_n      int;
   v_err    text;
+  v_fila   public.professional_profiles%rowtype;
 begin
   select id into v_pro from public.profiles where email = 'profesional@healthier.app' and titular_id is null limit 1;
   if v_pro is null then raise exception 'RESULTADO_275 FALLA: no existe profesional@healthier.app'; end if;
@@ -178,6 +179,31 @@ begin
   if public.puede_tomar_ondemand(v_pro, array[(select specialty from public.professional_profiles where user_id = v_pro)]) then
     v_falla := v_falla || ' 10: apagado y puede_tomar_ondemand dice que sí;';
   end if;
+
+  -- 12 · Guardar la ficha (upsert de Configuración con la fila entera, leída
+  --      antes) NO toca la guardia. Antes apagaba el modo manual.
+  set local role authenticated;
+  perform public.guardia_cambiar(true);
+  reset role;
+  select * into v_fila from public.professional_profiles where user_id = v_pro;
+  v_fila.guardia_manual := false;
+  v_fila.guardia_pausa_hasta := now() + interval '1 hour';
+  set local role authenticated;
+  insert into public.professional_profiles (user_id, specialty, bio, guardia_manual, guardia_pausa_hasta)
+    values (v_pro, v_fila.specialty, v_fila.bio, v_fila.guardia_manual, v_fila.guardia_pausa_hasta)
+    on conflict (user_id) do update
+      set guardia_manual = excluded.guardia_manual,
+          guardia_pausa_hasta = excluded.guardia_pausa_hasta,
+          bio = excluded.bio;
+  update public.professional_profiles set guardia_manual = false where user_id = v_pro;
+  reset role;
+  select * into v_f from public.professional_profiles where user_id = v_pro;
+  if not v_f.guardia_manual or not v_f.is_on_demand or v_f.guardia_pausa_hasta is not null then
+    v_falla := v_falla || ' 12: guardar la ficha cambió la guardia;';
+  end if;
+  set local role authenticated;
+  perform public.guardia_cambiar(false);
+  reset role;
 
   -- 11 · Otro profesional no lee el estado ajeno.
   begin
