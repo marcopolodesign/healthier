@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { lerpColor } from '../../lib/color'
 import { track } from '../../utils/analytics'
+import { anotarHito } from '../../lib/flowUrl'
 import { SUBTITULO_EN_LINEA, SUBTITULO_SIN_NADIE, CTA_EN_LINEA, CTA_SIN_NADIE } from '../../lib/copyAtencionInmediata'
 
 /**
@@ -114,6 +115,9 @@ export default function OnDemandCarousel({ verticals, header }) {
       // está vacía, y mostraba "Sin franjas disponibles" con la agenda cargada
       // (Hyppo, 2026-11-11). Control: `npm run test:camino-al-turno`.
       track('ondemand_offline_book', { vertical: v.id, flow: 'paciente' })
+      // "Sin disponibilidad" con la vertical: la guardia del super admin lo
+      // cuenta como pedido sin atender (migraciones 271/276). Igual que la app.
+      anotarHito('sin_disponibilidad', Date.now(), { vertical: v.id })
       navigate(`/paciente/reservar?vertical=${v.id}&modality=virtual`)
       return
     }
