@@ -71,6 +71,7 @@ export default function SuperAdminGuardia() {
   const cargar = useCallback(async () => {
     const n = ++ultimoPedido.current
     setCargando(true)
+    setError(null)
     try {
       const d = await guardiaService.getRango({ desde, hasta, incluirPrueba })
       if (n !== ultimoPedido.current) return
@@ -154,7 +155,7 @@ export default function SuperAdminGuardia() {
 
       {cargando && !datos ? (
         <div className="flex justify-center py-16"><CircleNotch className="h-6 w-6 animate-spin text-brand" /></div>
-      ) : error && !datos ? (
+      ) : error ? (
         <div className="flex flex-col items-center gap-4 py-16 text-center" data-testid="guardia-error">
           <p className="text-text-secondary">No se pudo cargar la guardia: {error}</p>
           <button type="button" onClick={cargar} className="btn-secondary">Reintentar</button>
