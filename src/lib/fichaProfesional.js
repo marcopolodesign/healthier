@@ -24,6 +24,8 @@ export const COLUMNAS_DEL_SERVIDOR = [
   'onDemandSince',
   'onDemandLastSeenAt',
   'onDemandAvisoAt',
+  'guardiaManual',       // sólo las RPC de la guardia (275)
+  'guardiaPausaHasta',
   'mpConnected',
   'mpAccountLabel',
   'averageRating',
