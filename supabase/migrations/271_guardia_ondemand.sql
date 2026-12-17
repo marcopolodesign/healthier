@@ -163,14 +163,26 @@ begin
          select id from public.recorrido_paciente
           where user_id = v_uid and hito is null
           order by at desc, id desc limit 100);
-    -- El "Sin disponibilidad" no se recorta (271): es la fuente de los pedidos
-    -- sin atender de la guardia y una semana pasada no puede perder puntos.
+    -- El "Sin disponibilidad" de consulta inmediata no entra en el recorte de
+    -- 50 (271): es la fuente de los pedidos sin atender de la guardia y una
+    -- semana pasada no puede perder puntos. Tiene su propio tope: 200 por
+    -- paciente, que alcanza para meses y no deja crecer la tabla sin fin.
     delete from public.recorrido_paciente r
-     where r.user_id = v_uid and r.hito is not null and r.hito <> 'sin_disponibilidad'
+     where r.user_id = v_uid and r.hito is not null
+       and not (r.hito = 'sin_disponibilidad' and (r.url like 'app:/ondemand%' or r.url ~ '/paciente/ondemand(/|$)'))
        and r.id not in (
          select id from public.recorrido_paciente
           where user_id = v_uid and hito is not null
+            and not (hito = 'sin_disponibilidad' and (url like 'app:/ondemand%' or url ~ '/paciente/ondemand(/|$)'))
           order by at desc, id desc limit 50);
+    delete from public.recorrido_paciente r
+     where r.user_id = v_uid and r.hito = 'sin_disponibilidad'
+       and (r.url like 'app:/ondemand%' or r.url ~ '/paciente/ondemand(/|$)')
+       and r.id not in (
+         select id from public.recorrido_paciente
+          where user_id = v_uid and hito = 'sin_disponibilidad'
+            and (url like 'app:/ondemand%' or url ~ '/paciente/ondemand(/|$)')
+          order by at desc, id desc limit 200);
   end if;
 
   return v_n;
@@ -235,7 +247,9 @@ begin
   intervalos as (
     select ev.professional_id, ev.specialty,
            ev.momento as inicio,
-           coalesce(ev.siguiente,
+           -- Fin real, aunque caiga después del rango pedido (para el panel).
+           coalesce((select min(e2.momento) from presencia_profesional_eventos e2
+                      where e2.professional_id = ev.professional_id and e2.momento > ev.momento),
                     least(now(), coalesce(pp.on_demand_last_seen_at + interval '1 hour', now()))) as fin,
            greatest(ev.momento, p_desde) as desde,
            least(coalesce(ev.siguiente,
@@ -276,10 +290,12 @@ begin
     select s.* from sin_disp s
      where s.vertical_guardada
         or s.via is distinct from 'web'
-        or not exists (
+        -- Desde la 271 todo "Sin disponibilidad" web real lleva la vertical: uno
+        -- sin vertical es el "nadie aceptó" de un pedido (ya cuenta abajo).
+        or (s.momento < timestamptz '2026-12-17 00:00-03' and not exists (
           select 1 from ondemand_requests o
            where o.patient_id = s.paciente_id
-             and o.created_at between s.momento - interval '35 minutes' and s.momento + interval '1 minute')
+             and o.created_at between s.momento - interval '35 minutes' and s.momento + interval '1 minute'))
   ),
   nadie as (
     select o.id::text as id, 'nadie_acepto'::text as tipo, o.created_at as momento, o.patient_id as paciente_id,
