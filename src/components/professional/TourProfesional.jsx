@@ -73,7 +73,7 @@ const PASOS_VERIFICADO = [
     selector: '[data-tour="pro-ondemand"]',
     lado: 'bottom',
     titulo: 'Consulta inmediata',
-    cuerpo: 'Si lo prendés, los pacientes que necesitan atención ahora te pueden llegar directo, sin turno previo. Dura una hora y lo apagás cuando quieras — no hace falta que dejes la app abierta.',
+    cuerpo: 'Si lo prendés, los pacientes que necesitan atención ahora te pueden llegar directo, sin turno previo. Queda activo hasta que lo apagues, y en Franjas cargás los horarios fijos en los que figurás disponible solo.',
   },
   {
     selector: '[data-tour="pro-mp"]',

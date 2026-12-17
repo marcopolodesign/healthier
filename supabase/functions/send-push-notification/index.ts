@@ -27,6 +27,15 @@ async function datosDelAviso(
     indicaciones: Boolean(p.indicaciones),
   }
 
+  if (p.tipo === 'pro-consulta-inmediata') {
+    datos.requestId = (p.requestId as string) ?? undefined
+    datos.expiraEn = (p.expiraEn as string) ?? null
+    if (datos.vertical) {
+      const { data: v } = await supabase.from('vertical_settings').select('nombre').eq('id', datos.vertical).maybeSingle()
+      datos.verticalNombre = (v?.nombre as string) ?? null
+    }
+  }
+
   if (p.consultationId) {
     datos.consultationId = p.consultationId as string
     const { data } = await supabase
@@ -309,12 +318,28 @@ Deno.serve(async (req: Request) => {
     const expoErrors: string[] = []
     const entregas: Array<{ id: string; token: string }> = []
     if (tokens?.length) {
+      // Urgente (consulta inmediata, 275): canal de alta prioridad en Android
+      // (lo crea la app: `consulta-inmediata`), time-sensitive en iOS (sin
+      // critical alerts ni CallKit) y vence con el pedido. El sonido propio
+      // necesita un build nativo; hasta entonces suena el de siempre.
+      const urgente = !!(tipo && (AVISOS[tipo] as { urgente?: boolean } | undefined)?.urgente)
+      const ttl = urgente && typeof payloadIn.expiraEn === 'string'
+        ? Math.max(30, Math.round((new Date(payloadIn.expiraEn).getTime() - Date.now()) / 1000))
+        : undefined
       const messages = tokens.map((t: { token: string }) => ({
         to: t.token,
         title,
         body: body ?? '',
-        data: { url: url ?? '/' },
+        data: urgente
+          ? { url: url ?? '/', tipo, requestId: payloadIn.requestId ?? null, urgente: true }
+          : { url: url ?? '/' },
         sound: 'default',
+        ...(urgente ? {
+          priority: 'high',
+          channelId: 'consulta-inmediata',
+          interruptionLevel: 'time-sensitive',
+          ...(ttl ? { ttl } : {}),
+        } : {}),
       }))
       const res = await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST',

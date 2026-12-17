@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Lightning, Plus, X, Calendar, Clock, VideoCamera, MapPin } from '@phosphor-icons/react';
-import { professionalService } from '../../services/professionalService'
 import { availabilityService } from '../../services/availabilityService'
 import { consultationsService } from '../../services/consultationsService'
 import { toast } from '../../components/Toast'
@@ -26,11 +25,6 @@ function fmtTime(t) {
 }
 
 export default function Agenda({ profile }) {
-  // El layout corre el latido: hay que avisarle cuando el switch cambia acá.
-  const { setOnDemandEnabled: setPresenciaEnLayout } = useOutletContext() ?? {}
-  const [form, setForm] = useState({ isOnDemand: false })
-  const [saving, setSaving] = useState(false)
-  const [loading, setLoading] = useState(true)
 
   const [schedule, setSchedule] = useState([])
   const [scheduleLoading, setScheduleLoading] = useState(false)
@@ -42,15 +36,6 @@ export default function Agenda({ profile }) {
   const waitingInfo = useWaitingPresence(todayConsultations, profile?.id)
   // Pacientes camino al consultorio ahora mismo (Realtime).
   const llegadas = useLlegadas(profile?.id)
-
-  useEffect(() => {
-    if (!profile?.id) return
-    professionalService.getByUserId(profile.id)
-      .then(p => {
-        if (p) setForm({ isOnDemand: p.isOnDemand || false })
-      })
-      .finally(() => setLoading(false))
-  }, [profile?.id])
 
   useEffect(() => {
     if (!profile?.id) return
@@ -71,27 +56,6 @@ export default function Agenda({ profile }) {
       setTodayConsultations(today)
     }).catch(() => toast.error('Error al cargar las consultas de hoy'))
   }, [profile?.id])
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      await professionalService.upsert(profile.id, form, { presencia: true })
-      // 🔴 `is_on_demand` es la INTENCIÓN; lo que el pool del paciente mira es
-      // `on_demand_last_seen_at`. Guardar el form sin escribir la vigencia
-      // dejaba al profesional con "disponible" prendido e invisible para todos
-      // hasta que recargara el panel.
-      //
-      // Acá el `upsert` es del form entero, así que no se puede usar
-      // `setOnDemand` (re-escribiría el flag). Va la otra mitad sola.
-      await professionalService.sincronizarPresencia(form.isOnDemand)
-      setPresenciaEnLayout?.(Boolean(form.isOnDemand))
-      toast.success('Agenda actualizada')
-    } catch {
-      toast.error('Error al guardar')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const openAddFranja = (dayValue) => {
     setAddingForDay(addingForDay === dayValue ? null : dayValue)
@@ -149,7 +113,6 @@ export default function Agenda({ profile }) {
     }, {})
   , [schedule])
 
-  if (loading) return <div className="h-64 bg-bg-surface rounded-xl animate-pulse" />
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -316,31 +279,16 @@ export default function Agenda({ profile }) {
         )}
       </div>
 
-      {/* ── Configuración ── */}
-      <div className="card space-y-5">
-        {/* On-demand toggle */}
-        <div className="flex items-center justify-between p-4 bg-bg-surface rounded-lg">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-accent-muted flex items-center justify-center">
-              <Lightning className="h-5 w-5 text-accent" />
-            </div>
-            <div>
-              <p className="font-semibold text-text-primary">Consulta inmediata</p>
-              <p className="text-sm text-text-secondary">Aparecés como disponible para consultas al instante</p>
-            </div>
-          </div>
-          <button
-            onClick={() => setForm(p => ({ ...p, isOnDemand: !p.isOnDemand }))}
-            className={`w-12 h-7 rounded-full transition-colors relative ${form.isOnDemand ? 'bg-accent' : 'bg-gray-300'}`}
-          >
-            <div className={`w-5 h-5 bg-white rounded-full absolute top-1 transition-transform ${form.isOnDemand ? 'translate-x-6' : 'translate-x-1'}`} />
-          </button>
+      {/* La consulta inmediata se maneja con el switch del Inicio y las franjas de
+          Configuración (guardia, migración 275). Acá había un segundo switch con
+          su propio "Guardar": dos controles del mismo dato se desincronizan. */}
+      <Link to="/profesional/configuracion?tab=inmediata" className="card flex items-center gap-3 hover:bg-bg-surface-hover transition-colors">
+        <Lightning className="h-5 w-5 text-accent shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-text-primary">Consulta inmediata</p>
+          <p className="text-sm text-text-secondary">Franjas semanales de guardia</p>
         </div>
-
-        <button onClick={save} disabled={saving} className="btn-primary">
-          {saving ? 'Guardando...' : 'Guardar configuración'}
-        </button>
-      </div>
+      </Link>
     </div>
   )
 }
