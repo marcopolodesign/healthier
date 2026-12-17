@@ -49,6 +49,7 @@ export default function SuperAdminGuardia() {
   const [fecha, setFecha] = useState(hoy)          // día de referencia
   const [datos, setDatos] = useState(null)
   const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState(null)
   const [seleccion, setSeleccion] = useState(null)
   const [ahora, setAhora] = useState(() => Date.now())
 
@@ -74,9 +75,13 @@ export default function SuperAdminGuardia() {
       const d = await guardiaService.getRango({ desde, hasta, incluirPrueba })
       if (n !== ultimoPedido.current) return
       setDatos(d)
+      setError(null)
       setAhora(Date.now())
     } catch (err) {
-      if (n === ultimoPedido.current) toast.error(err.message || 'No se pudo cargar la guardia')
+      if (n === ultimoPedido.current) {
+        setError(err.message || 'No se pudo cargar la guardia')
+        toast.error(err.message || 'No se pudo cargar la guardia')
+      }
     } finally {
       if (n === ultimoPedido.current) setCargando(false)
     }
@@ -149,6 +154,11 @@ export default function SuperAdminGuardia() {
 
       {cargando && !datos ? (
         <div className="flex justify-center py-16"><CircleNotch className="h-6 w-6 animate-spin text-brand" /></div>
+      ) : error && !datos ? (
+        <div className="flex flex-col items-center gap-4 py-16 text-center" data-testid="guardia-error">
+          <p className="text-text-secondary">No se pudo cargar la guardia: {error}</p>
+          <button type="button" onClick={cargar} className="btn-secondary">Reintentar</button>
+        </div>
       ) : verticales.length === 0 ? (
         <p className="py-16 text-center text-text-secondary">No hay verticales con consulta inmediata prendida.</p>
       ) : (
