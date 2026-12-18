@@ -222,6 +222,10 @@ export const medicationOrdersService = {
 
     if (filters.status) query = query.eq('status', filters.status)
     if (filters.paymentStatus) query = query.eq('payment_status', filters.paymentStatus)
+    // Panel de la farmacia: sin carritos. Misma regla que ve el paciente en
+    // "Mis pedidos" (pagado, bonificado, reservado o con receta en curso).
+    // El super admin no la pasa y sigue viendo todo.
+    if (filters.sinCarritos) query = query.or(PEDIDOS_DEL_PACIENTE)
     if (filters.dateFrom) query = query.gte('created_at', filters.dateFrom)
     if (filters.dateTo) query = query.lte('created_at', filters.dateTo)
     // Super admin: sin cuentas de prueba salvo que se pidan (migración 229).

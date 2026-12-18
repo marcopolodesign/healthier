@@ -5,7 +5,7 @@ import { medicationOrdersService } from '../../services/medicationOrdersService'
 import { toast } from '../../components/Toast'
 import RecetasPorAutorizar from '../../components/pharmacy/RecetasPorAutorizar'
 import { formatARS, formatDate } from '../../lib/format'
-import { STATUS_LABEL, NEXT_STATUS, etiquetaDePago, claseDePago, faseDeReceta, FASE_RECETA_LABEL, FASE_RECETA_CLASS } from '../../lib/pharmacyOrders'
+import { STATUS_LABEL, NEXT_STATUS, sePuedeDespachar, etiquetaDePago, claseDePago, faseDeReceta, FASE_RECETA_LABEL, FASE_RECETA_CLASS } from '../../lib/pharmacyOrders'
 
 const STATUS_BADGE = {
   pendiente:       'bg-amber-50 text-amber-600',
@@ -28,7 +28,7 @@ export default function PharmacyOrders({ profile }) {
   const load = () => {
     setLoading(true)
     medicationOrdersService
-      .listForPharmacy({ status: statusFilter || undefined, paymentStatus: paymentFilter || undefined })
+      .listForPharmacy({ status: statusFilter || undefined, paymentStatus: paymentFilter || undefined, sinCarritos: true })
       .then(setOrders)
       .catch(() => toast.error('Error al cargar pedidos'))
       .finally(() => setLoading(false))
@@ -72,7 +72,6 @@ export default function PharmacyOrders({ profile }) {
           <option value="">Todos los pagos</option>
           <option value="autorizado">Reservado (esperando receta)</option>
           <option value="pagado">Pagado</option>
-          <option value="no_pagado">No pagado</option>
           <option value="exento">Bonificado</option>
         </select>
       </div>
@@ -145,14 +144,14 @@ export default function PharmacyOrders({ profile }) {
                             Revisar receta
                           </button>
                         ) : <span className="text-xs text-text-tertiary">Esperando receta</span>
-                      ) : o.status === 'enviado' ? (
+                      ) : o.status === 'enviado' && sePuedeDespachar(o) ? (
                         <button
                           className="btn-secondary text-xs px-2.5 py-1.5"
                           onClick={e => { e.stopPropagation(); navigate(`/farmacia/pedidos/${o.id}`) }}
                         >
                           Entregar con código
                         </button>
-                      ) : NEXT_STATUS[o.status] && (
+                      ) : NEXT_STATUS[o.status] && sePuedeDespachar(o) && (
                         <button
                           className="btn-secondary text-xs px-2.5 py-1.5"
                           disabled={updatingId === o.id}

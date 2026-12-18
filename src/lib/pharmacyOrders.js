@@ -52,6 +52,29 @@ export const PAYMENT_LABEL = {
   no_pagado: 'No pagado',
 }
 
+/**
+ * Sólo un pedido cobrado (o bonificado) se prepara y se despacha. Un carrito
+ * ('no_pagado') o una reserva ('autorizado') no avanzan: la base también lo
+ * frena (migración 277), esto es para no ofrecer el botón.
+ */
+export const PAGOS_QUE_SE_DESPACHAN = ['pagado', 'exento']
+export const sePuedeDespachar = (order) => PAGOS_QUE_SE_DESPACHAN.includes(order?.paymentStatus)
+
+/**
+ * Rótulo de una fila de `payments` en el detalle de la farmacia. Antes todo lo
+ * que no era 'authorized' decía "Cobrado", y una reserva liberada (cancelled)
+ * se leía como plata cobrada (pedido #49CA12AA, 2026-12-16).
+ */
+export const COBRO_LABEL = {
+  authorized:      'Reservado, sin cobrar',
+  pending_payment: 'Pago pendiente',
+  approved:        'Cobrado',
+  cancelled:       'Reserva liberada, no se cobró',
+  refunded:        'Devuelto',
+  rejected:        'Rechazado, no se cobró',
+}
+export const etiquetaDeCobro = (status) => COBRO_LABEL[status] || 'No cobrado'
+
 export const PAYMENT_CLASS = {
   autorizado: 'bg-amber-50 text-amber-700',
   pagado:    'bg-emerald-50 text-emerald-600',

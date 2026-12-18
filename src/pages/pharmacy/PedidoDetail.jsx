@@ -4,7 +4,7 @@ import { ArrowLeft, MapPin, Pill, XCircle, FileText } from '@phosphor-icons/reac
 import { medicationOrdersService } from '../../services/medicationOrdersService'
 import { toast } from '../../components/Toast'
 import { formatARS, formatDate } from '../../lib/format'
-import { STATUS_LABEL, NEXT_STATUS, etiquetaDePago, claseDePago, faseDeReceta, FASE_RECETA_LABEL, FASE_RECETA_CLASS } from '../../lib/pharmacyOrders'
+import { STATUS_LABEL, NEXT_STATUS, sePuedeDespachar, etiquetaDeCobro, etiquetaDePago, claseDePago, faseDeReceta, FASE_RECETA_LABEL, FASE_RECETA_CLASS } from '../../lib/pharmacyOrders'
 import { mpService } from '../../services/mpService'
 import RecetaSubidaRevision from '../../components/pharmacy/RecetaSubidaRevision'
 import RecetaCoberturaRevision from '../../components/pharmacy/RecetaCoberturaRevision'
@@ -40,6 +40,7 @@ export default function PharmacyOrderDetail({ profile }) {
   // Reservado esperando la receta (254): no se prepara ni se cancela a mano —
   // cancelar libera la reserva por mp-capture.
   const reservado = order?.paymentStatus === 'autorizado'
+  const sinPagar = order?.paymentStatus === 'no_pagado'
   const fase = faseDeReceta(order)
 
   /**
@@ -142,6 +143,15 @@ export default function PharmacyOrderDetail({ profile }) {
         </div>
       </div>
 
+      {sinPagar && order.status !== 'cancelado' && (
+        <div className="card">
+          <p className="text-sm text-text-primary">Este pedido no está pagado.</p>
+          <p className="text-xs text-text-secondary mt-1">
+            No lo prepares ni lo envíes. Sólo se despachan pedidos cobrados o bonificados.
+          </p>
+        </div>
+      )}
+
       {reservado && fase === 'esperando_medico' && (
         <div className="card">
           <p className="text-sm text-text-primary">Esperando la receta de un médico de Healthier.</p>
@@ -211,9 +221,14 @@ export default function PharmacyOrderDetail({ profile }) {
       {payment && (
         <div className="card space-y-2">
           <p className="text-xs uppercase text-text-muted font-semibold">Pago</p>
-          <div className="flex justify-between text-sm"><span className="text-text-secondary">{payment.status === 'authorized' ? 'Reservado, sin cobrar' : 'Cobrado'}</span><span className="text-text-primary">{formatARS(payment.grossAmount)}</span></div>
-          <div className="flex justify-between text-sm"><span className="text-text-secondary">Comisión Healthier</span><span className="text-text-primary">{formatARS(payment.platformFee)}</span></div>
-          <div className="flex justify-between text-sm font-semibold"><span className="text-text-primary">Neto farmacia</span><span className="text-text-primary">{formatARS(payment.netToProfessional)}</span></div>
+          <div className="flex justify-between text-sm"><span className="text-text-secondary">{etiquetaDeCobro(payment.status)}</span><span className="text-text-primary">{formatARS(payment.grossAmount)}</span></div>
+          {/* Comisión y neto sólo si la plata se cobró de verdad. */}
+          {payment.status === 'approved' && (
+            <>
+              <div className="flex justify-between text-sm"><span className="text-text-secondary">Comisión Healthier</span><span className="text-text-primary">{formatARS(payment.platformFee)}</span></div>
+              <div className="flex justify-between text-sm font-semibold"><span className="text-text-primary">Neto farmacia</span><span className="text-text-primary">{formatARS(payment.netToProfessional)}</span></div>
+            </>
+          )}
         </div>
       )}
 
@@ -246,7 +261,7 @@ export default function PharmacyOrderDetail({ profile }) {
 
       {canEdit && order.status !== 'entregado' && order.status !== 'cancelado' && (
         <div className="flex flex-wrap items-center gap-3">
-          {NEXT_STATUS[order.status] && order.status !== 'enviado' && !reservado && (
+          {NEXT_STATUS[order.status] && order.status !== 'enviado' && sePuedeDespachar(order) && (
             <button className="btn-primary" disabled={updating} onClick={advance}>
               {updating ? 'Actualizando...' : `Marcar ${STATUS_LABEL[NEXT_STATUS[order.status]].toLowerCase()}`}
             </button>
