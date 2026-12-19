@@ -13,7 +13,7 @@
  * archivo, así que lo que el equipo lee es exactamente lo que se manda.
  */
 
-export type Destinatario = 'paciente' | 'profesional'
+export type Destinatario = 'paciente' | 'profesional' | 'farmacia'
 
 export type Aviso = {
   title: string
@@ -413,6 +413,30 @@ export const AVISOS = {
       title: 'Elegí otro profesional',
       body: `${d.destino ?? 'El profesional'} no puede tomar tu derivación. Podés reservar con otro de la misma especialidad.`,
       url: `/paciente/derivaciones/${d.derivacionId}`,
+    }),
+  },
+
+  // ── A la farmacia (migración 278) ─────────────────────────────────────────
+  // A todas las cuentas de farmacia (pharmacy_admin / pharmacy_operator). Sólo
+  // pedidos con plata de por medio: un carrito sin pagar no le suena a nadie.
+  // Sin medicamentos ni nombre del paciente: se lee en la pantalla bloqueada.
+  'farmacia-pedido-nuevo': {
+    para: 'farmacia' as Destinatario,
+    cuando: 'Un pedido de farmacia queda pago (o bonificado): ya se puede preparar.',
+    build: (d: Datos): Aviso => ({
+      title: 'Nuevo pedido para preparar',
+      body: `Entró el pedido ${corto(d.orderId)}${d.monto != null ? ` (${pesos(d.monto)})` : ''}. Ya se puede preparar: entrá para verlo.`,
+      url: `/farmacia/pedidos/${d.orderId}`,
+    }),
+  },
+
+  'farmacia-confirmar-receta': {
+    para: 'farmacia' as Destinatario,
+    cuando: 'La receta de un pedido retenido no coincide exacto con el producto y la farmacia tiene que confirmarla. Si nadie la confirma en 5 días se libera la retención.',
+    build: (d: Datos): Aviso => ({
+      title: 'Confirmá una receta',
+      body: `El pedido ${corto(d.orderId)} tiene la receta lista y espera tu confirmación para cobrarse.`,
+      url: `/farmacia/pedidos/${d.orderId}`,
     }),
   },
 

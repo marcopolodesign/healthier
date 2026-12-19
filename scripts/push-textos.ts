@@ -48,6 +48,7 @@ const GRUPOS: Array<{ titulo: string; filtro: (t: Tipo) => boolean }> = [
   { titulo: 'Al paciente · recetas y farmacia', filtro: t => AVISOS[t].para === 'paciente' && (t.startsWith('pedido') || t === 'receta-emitida') },
   { titulo: 'Al paciente · emergencias', filtro: t => AVISOS[t].para === 'paciente' && t.startsWith('emergencia') },
   { titulo: 'Al profesional', filtro: t => AVISOS[t].para === 'profesional' },
+  { titulo: 'A la farmacia', filtro: t => AVISOS[t].para === 'farmacia' },
 ]
 
 const tarjeta = (t: Tipo) => {
