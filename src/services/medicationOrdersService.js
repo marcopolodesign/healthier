@@ -255,6 +255,24 @@ export const medicationOrdersService = {
     return toCamelCase(data)
   },
 
+  /**
+   * Todos los pagos de un grupo de pedidos (funnel del super admin). Sólo
+   * admin y super admin leen todas las filas (policy payments_select_admin).
+   */
+  async listPagosDePedidos(orderIds) {
+    if (!orderIds?.length) return []
+    // De a tandas: un .in() con cientos de uuids pasa el largo de la URL.
+    const tandas = []
+    for (let i = 0; i < orderIds.length; i += 150) tandas.push(orderIds.slice(i, i + 150))
+    const respuestas = await Promise.all(tandas.map(ids => supabase
+      .from('payments')
+      .select('id, order_id, status, status_detail, charged_amount, created_at, updated_at, authorized_at, captured_at, auth_cancelled_at, refunded_at')
+      .in('order_id', ids)))
+    const conError = respuestas.find(r => r.error)
+    if (conError) throw conError.error
+    return toCamelCase(respuestas.flatMap(r => r.data ?? []))
+  },
+
   async getPaymentForOrder(orderId) {
     const { data, error } = await supabase
       .from('payments')

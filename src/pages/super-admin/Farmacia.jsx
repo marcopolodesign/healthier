@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { ShoppingBag, CheckCircle, Trash, LockSimple } from '@phosphor-icons/react'
 import { medicationOrdersService } from '../../services/medicationOrdersService'
 import { pharmacyAdminService } from '../../services/pharmacyAdminService'
@@ -90,7 +91,10 @@ export default function SuperAdminFarmacia() {
       <div>
         <h1 className="text-2xl font-bold text-text-primary">Farmacia</h1>
         <p className="text-text-secondary mt-1">Visibilidad de pedidos de medicamentos y conexión de pago</p>
-        <IncluirPruebaToggle className="mt-3" />
+        <div className="flex items-center gap-4 flex-wrap mt-3">
+          <IncluirPruebaToggle />
+          <Link to="/super-admin/farmacia/funnel" className="text-xs font-medium text-brand hover:underline">Ver el funnel, con los carritos sin pagar →</Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">

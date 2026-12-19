@@ -90,9 +90,15 @@ const NAV_BY_ROLE = {
         { to: '/super-admin/perfil',    icon: Key,          label: 'Mi contraseña' },
       ],
     },
-    // Farmacia (rama feature/farmacia-medicamentos, mergeada a staging el
-    // 2026-08-26 — todavía no a main/producción, ver CLAUDE.md).
-    { to: '/super-admin/farmacia',                icon: ShoppingBag,    label: 'Farmacia' },
+    // Farmacia: pedidos y recetas, y el funnel del carrito a la entrega
+    // (Mateo, 2026-12-19), que muestra los carritos que la farmacia no ve.
+    {
+      group: 'farmacia', label: 'Farmacia', icon: ShoppingBag,
+      items: [
+        { to: '/super-admin/farmacia',         icon: ShoppingBag, label: 'Pedidos y recetas' },
+        { to: '/super-admin/farmacia/funnel',  icon: Funnel,      label: 'Funnel' },
+      ],
+    },
   ],
   pharmacy_admin: [
     { to: '/farmacia/pedidos',        icon: ClipboardText, label: 'Pedidos' },

@@ -140,6 +140,7 @@ import SuperAdminGruposFamiliares from './pages/super-admin/GruposFamiliares'
 import SuperAdminDerivaciones from './pages/super-admin/Derivaciones'
 import SuperAdminEmergencias from './pages/super-admin/Emergencias'
 import SuperAdminFarmacia from './pages/super-admin/Farmacia'
+import SuperAdminFarmaciaFunnel from './pages/super-admin/FarmaciaFunnel'
 import SuperAdminSeguridad from './pages/super-admin/Seguridad'
 import SuperAdminContrasena from './pages/super-admin/Contrasena'
 import MfaGuard from './components/auth/MfaGuard'
@@ -682,6 +683,7 @@ export default function App() {
           <Route path="/super-admin/guardia" element={<SuperAdminGuardia />} />
           <Route path="/super-admin/subidas" element={<RequierePermiso permitido={veSubidas(profile)}><SuperAdminSubidas /></RequierePermiso>} />
           <Route path="/super-admin/farmacia" element={<SuperAdminFarmacia />} />
+          <Route path="/super-admin/farmacia/funnel" element={<SuperAdminFarmaciaFunnel />} />
           {/* Segundo factor (TOTP). SIN link en el menú a propósito — ver lib/mfa.js. */}
           <Route path="/super-admin/seguridad" element={<SuperAdminSeguridad />} />
           {/* Poner/cambiar la contraseña propia. Sí va en el menú (Configuración). */}
