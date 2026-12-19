@@ -6,6 +6,15 @@
 -- muestra todos los carritos, y el detalle rotulaba una reserva liberada como
 -- "Cobrado". Al paciente le llegó el mail "En camino" de un pedido sin pagar.
 --
+-- Regla de Mateo (2026-12-19): un carrito no es un pedido. Para la farmacia el
+-- pedido existe recién cuando el paciente paga o reserva el pago (el intento de
+-- pago que pasó: 'autorizado'). Un intento rechazado deja el carrito como
+-- estaba y no llega a la farmacia. receta_estado sólo se escribe junto con la
+-- reserva (mp-payment / mp-webhook), así que también marca un intento: cubre
+-- las reservas liberadas, que quedan canceladas y 'no_pagado'.
+-- El 2026-12-18 pasó otra vez: el carrito de un paciente que nunca intentó
+-- pagar apareció en el panel y la farmacia lo pasó a "en preparación".
+--
 -- Tres cosas, todas sólo para los roles de farmacia (admin y super admin no
 -- cambian, el service role tampoco):
 --   1. Un trigger que no deja avanzar (en_preparacion / enviado / entregado)
