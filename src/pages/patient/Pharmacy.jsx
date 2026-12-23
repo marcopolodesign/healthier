@@ -325,10 +325,6 @@ export default function Pharmacy({ profile }) {
     pharmacyService.getMisRecetas().then(setRecetas).catch(() => {})
   }, [profile?.id, cart.orderId])
 
-  // Lo que no tiene foto no se muestra en el catálogo ni en el buscador (Mateo,
-  // 2026-12-23). `productById` queda con todos a propósito: si a un paciente se
-  // lo recetaron, lo sigue viendo —y comprando— en la tarjeta de su receta.
-  const enCatalogo = useMemo(() => allProducts.filter(tieneFoto), [allProducts])
   const productById = useMemo(() => new Map(allProducts.map(p => [p.id, p])), [allProducts])
   const vigentes = useMemo(() => recetas.filter(r => r.estado === 'vigente'), [recetas])
   const pendientesDeAutorizacion = useMemo(() => recetas.filter(r => r.estado === 'pendiente'), [recetas])
@@ -350,6 +346,10 @@ export default function Pharmacy({ profile }) {
   // Lo que una receta vigente cubre. Sólo para decidir qué botón mostrar: la
   // regla de verdad la aplica la base al agregar.
   const cubiertos = useMemo(() => new Set(vigentes.flatMap(r => r.productoIds ?? [])), [vigentes])
+  // Lo que no tiene foto no se muestra en el catálogo ni en el buscador (Mateo,
+  // 2026-12-23), salvo lo que cubre una receta vigente del paciente: eso lo
+  // tiene que poder encontrar. `productById` queda con todos por lo mismo.
+  const enCatalogo = useMemo(() => allProducts.filter(p => tieneFoto(p) || cubiertos.has(p.id)), [allProducts, cubiertos])
 
   const addToCart = (product) => cart.add(product)
   const removeFromCart = (product) => cart.subtract(product)
@@ -394,7 +394,7 @@ export default function Pharmacy({ profile }) {
   const ventaLibre = useMemo(() => filteredProducts.filter(p => !necesitaReceta(p)), [filteredProducts])
   const conReceta = useMemo(() => filteredProducts.filter(necesitaReceta), [filteredProducts])
 
-  const nivelReceta = vigentes.length > 0 || proximas.length > 0 || conReceta.length > 0 || anteriores.length > 0
+  const nivelReceta = vigentes.length > 0 || pendientesDeAutorizacion.length > 0 || proximas.length > 0 || conReceta.length > 0 || anteriores.length > 0
 
   return (
     <div className="absolute inset-0 flex flex-col bg-bg-primary">
