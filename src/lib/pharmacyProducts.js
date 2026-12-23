@@ -26,6 +26,9 @@ export const PRESCRIPTION_TYPE_PATIENT_LABELS = {
 /** Necesita receta, con el default de la columna para los productos viejos. */
 export const necesitaReceta = (product) => (product?.prescriptionType ?? 'venta_libre') !== 'venta_libre'
 
+/** Sin foto no se muestra en el catálogo del paciente (Mateo, 2026-12-23). */
+export const tieneFoto = (product) => !!product?.imageUrl?.trim()
+
 /**
  * El servidor rechazó el producto por falta de receta (migración 214): HR001
  * al agregarlo, HR002 al pagar, o el `code` de `mp-payment`. Ante esto se abre

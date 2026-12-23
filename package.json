@@ -29,6 +29,7 @@
     "test:resumen-auditoria": "node --test scripts/test-admin-audit-resumen.mjs",
     "test:mfa": "node --test scripts/test-mfa-superadmin.mjs",
     "test:latido": "node --test scripts/test-ficha-profesional.mjs",
+    "test:catalogo-farmacia": "node scripts/verificar-catalogo-paciente.mjs",
     "test:flow-url": "node --test scripts/test-flow-url.mjs",
     "test:recorrido-post-registro": "node --test scripts/test-recorrido-post-registro.mjs",
     "test:referidos": "node --test scripts/test-referidos-dominio.mjs",
