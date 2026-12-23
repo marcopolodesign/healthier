@@ -33,10 +33,10 @@ if (esProd && url && !url.includes(PROD_REF)) { console.error('VITE_SUPABASE_URL
 if (!url || !key) { console.error(`Faltan la URL o la clave pública de ${ambiente}`); process.exit(2) }
 
 // Las 10 primeras, por vademécum; el resto, la hoja MEDICINAL del Excel de Farmacia Berutti.
-const SIEMPRE_CON_RECETA = /^(nobactam|microsulf|sinurit|tanezox|finasept|ely diar|viripotens|onkostatil|tezulina|finaband|anexa|atenolol|cracox|custey|diastone|enromic|entarsol|finlipol|intersules|kemanat|mell |micro-cape|microterol|procto-metadyne|redugluc|rhinal|semanar|sulocten|tanavat|teralmina|travelgum|triplex|turbulina)/i
+const SIEMPRE_CON_RECETA = /^(nobactam|microsulf|sinurit|tanezox|finasept|ely diar|viripotens|onkostatil|tezulina|finaband|anexa|atenolol|cracox|custey|diastone|enromic|entarsol|finlipol|intersules|kemanat|mell |micro-cape|microterol|procto-metadyne|redugluc|rhinal|semanar|sulocten|tanavat|teralmina|travelgum|triplex|turbulina|lomet|rilaquin|solacil)/i
 const supabase = createClient(url, key)
 const productos = (await traerTodo(() => supabase
-  .from('pharmacy_products').select('id, name, prescription_type, image_url').order('id')))
+  .from('pharmacy_products').select('id, name, prescription_type, image_url, in_stock').order('id')))
   .map(p => ({ ...p, imageUrl: p.image_url }))
 
 let fallas = 0
@@ -50,8 +50,12 @@ chequear(marcas.length > 0 && mal.length === 0,
 chequear(!tieneFoto({ imageUrl: null }) && !tieneFoto({ imageUrl: '  ' }) && tieneFoto({ imageUrl: 'https://x/y.webp' }),
   'tieneFoto descarta nulos y vacíos')
 const pantalla = readFileSync(new URL('../src/pages/patient/Pharmacy.jsx', import.meta.url), 'utf8')
-chequear(/enCatalogo = useMemo\(\(\) => allProducts\.filter\(tieneFoto\)/.test(pantalla) && /let result = enCatalogo/.test(pantalla)
+chequear(/enCatalogo = useMemo\(\(\) => allProducts\.filter\(p => tieneFoto\(p\) \|\| cubiertos\.has\(p\.id\)\)/.test(pantalla) && /let result = enCatalogo/.test(pantalla)
   && /feat\.filter\(tieneFoto\)/.test(pantalla) && /sugg\.filter\(tieneFoto\)/.test(pantalla),
   'la pantalla del paciente parte del catálogo con foto')
+// Si una carga borra las fotos, el paciente se queda sin farmacia (ya pasó el 2026-09-17).
+const visibles = productos.filter(p => p.in_stock && tieneFoto(p))
+const libres = visibles.filter(p => p.prescription_type === 'venta_libre').length
+chequear(libres >= 200 && visibles.length - libres >= 1000, `el paciente ve ${libres} sin receta y ${visibles.length - libres} con receta`)
 console.log(`   ${ambiente}: ${productos.length} productos, ${productos.filter(tieneFoto).length} con foto`)
 process.exit(fallas ? 1 : 0)
