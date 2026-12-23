@@ -17,7 +17,7 @@ const LABEL_TO_NECESIDAD = Object.fromEntries(
 
 /**
  * Columna opcional "Necesidad" (migración 246). `undefined` = el archivo no
- * trae la columna (no se toca); vacío = sin necesidad; `false` = no se reconoce.
+ * trae la columna (no se toca); vacío = no se toca (en un alta la pone la regla); `false` = no se reconoce.
  */
 function toNecesidad(row) {
   if (!('Necesidad' in row)) return undefined

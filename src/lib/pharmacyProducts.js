@@ -41,8 +41,8 @@ export function esRecetaRequerida(err) {
 // ── Nombre legible del producto (Felipe, 2026-11-22) ─────────────────────────
 // El catálogo de la droguería viene "Sulocten 5 Mg Comp X 60", "Dioxis Cr X
 // 5 G", "Alprazolam Micr.0.5Mg Compx30". Al paciente se le muestra
-// "Sulocten 5 mg · 60 comp.", "Dioxis crema · 5 g". Sólo para mostrar: la
-// búsqueda y lo que se guarda siguen usando `name`. Espejo en
+// "Sulocten 5 mg · 60 comp.", "Dioxis crema · 5 g". Sólo para mostrar: lo
+// que se guarda sigue usando `name`. Espejo en
 // mobile/src/lib/farmaciaGrupos.ts → nombreLegible.
 const FORMAS = {
   comp: 'comp.', cmp: 'comp.', cm: 'comp.', caps: 'cáps.', cap: 'cáps.', cr: 'crema', gts: 'gotas',
@@ -59,7 +59,12 @@ const FRASES = [
 export function nombreLegible(nombre) {
   let s = String(nombre ?? '').trim()
   if (!s) return s
+  // "Cr" es crema en un pomo, pero liberación controlada en un comprimido o
+  // cápsula ("Bidecar Cr 10 Mg Caps X 30").
+  const oral = /\b(comp|cmp|cm|caps?)(x|\b)/i.test(s.replace(/\d\s*cm\b/gi, ''))
   s = s
+    // Medidas ("Gasa 10X10 Cm"): son centímetros, no comprimidos.
+    .replace(/(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)\s*cm\b/gi, '$1⨯$2 cm.')
     .replace(/(\d)([A-Za-z])/g, '$1 $2')          // "50Mg" → "50 Mg", "X45G" → "X45 G"
     // "Compx30", "Cmx 30", "Serx28" → "Comp x30" — sólo formas conocidas: "Cracox 90" es una marca.
     .replace(/\b(Comp|Cm|Mast|Ser|Cristal|Rec|Subl|Color|Caps)x\s*(\d)/gi, '$1 x$2')
@@ -69,13 +74,27 @@ export function nombreLegible(nombre) {
   const palabras = s.split(/\s+/).map((w, i) => {
     const k = w.toLowerCase().replace(/[.,]$/, '')
     if (i > 0 && UNIDADES[k]) return UNIDADES[k]
+    if (w === 'cm.') return 'cm'
+    if (k === 'cr' && oral) return 'CR'
     if (i > 0 && FORMAS[k]) return FORMAS[k]
     return w
   })
   s = palabras.join(' ')
   // "comp. × 60" → "× 60 comp.": la cantidad va antes de la forma.
   s = s.replace(/((?:(?:comp\.|cáps\.|rec\.|subl\.|blandas|mast\.)\s*)+)×\s*(\d+)/g, (_, forma, n) => `× ${n} ${forma.trim()}`)
-  return s.replace(/\s*×\s*/g, ' · ').replace(/\s{2,}/g, ' ').trim()
+  return s.replace(/\s*×\s*/g, ' · ').replace(/⨯/g, 'x').replace(/\s{2,}/g, ' ').trim()
+}
+
+const plano = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+/**
+ * Buscador del paciente: cada palabra tiene que estar en el nombre del catálogo,
+ * en el que se le muestra o en la descripción. Así encuentra "dioxis crema"
+ * aunque en la base sea "Dioxis Cr X 5 G". Espejo en mobile/src/lib/farmaciaGrupos.ts.
+ */
+export function coincideBusqueda(product, query) {
+  const donde = plano(`${product.name} ${nombreLegible(product.name)} ${product.description ?? ''}`)
+  return plano(query).split(/\s+/).filter(Boolean).every(w => donde.includes(w))
 }
 
 // ── El mosaico de la farmacia del paciente (rediseño 2026-11-22) ─────────────

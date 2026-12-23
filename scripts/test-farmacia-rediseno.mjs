@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
-import { nombreLegible } from '../src/lib/pharmacyProducts.js'
+import { nombreLegible, coincideBusqueda } from '../src/lib/pharmacyProducts.js'
 
 let fallas = 0
 const igual = (dado, esperado, que) => {
@@ -39,7 +39,22 @@ for (const [crudo, legible] of [
   ['Diastone Flex Comp X 10', 'Diastone Flex · 10 comp.'],
   ['Cracox 90 Mg Comp X 14', 'Cracox 90 mg · 14 comp.'],
   ['Perlivit Ha Rost/Cue Serx28Ml', 'Perlivit HA rostro y cuello sérum · 28 ml'],
+  // "Cr" en un oral es liberación controlada, no crema; "Cm" en una medida son centímetros.
+  ['Bidecar Cr 10 Mg Caps X 30', 'Bidecar CR 10 mg · 30 cáps.'],
+  ['Gasa 10X10 Cm', 'Gasa 10x10 cm'],
 ]) igual(nombreLegible(crudo), legible, crudo)
+
+for (const [name, busca] of [
+  ['Dioxis Cr X 5 G', 'dioxis crema'], ['Rhinal Gts X 30 Ml', 'rhinal gotas'],
+  ['Alprazolam Micr.0.5Mg Compx30', 'alprazolam 0.5 mg'], ['Redugluc Ap Fte 1000Mg Cmx 30', 'redugluc ap forte 1000 mg'],
+  ['Dioxis Cr X 5 G', 'dioxis cr'],
+]) igual(coincideBusqueda({ name }, busca), true, `buscar "${busca}"`)
+igual(coincideBusqueda({ name: 'Dioxis Cr X 5 G' }, 'dioxis gotas'), false, 'buscar lo que no es')
+
+{
+  const servicio = readFileSync(new URL('../src/services/pharmacyAdminService.js', import.meta.url), 'utf8')
+  igual(/\.\.\.\(r\.necesidad && \{ necesidad: r\.necesidad \}\)/.test(servicio), true, 'reimportar con la celda vacía no borra la necesidad')
+}
 
 function leerEnv(archivo) {
   const env = {}

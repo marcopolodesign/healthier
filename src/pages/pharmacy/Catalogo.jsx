@@ -231,6 +231,33 @@ export default function PharmacyCatalog({ profile }) {
     }
   }
 
+  const selectorNecesidad = (p) => (
+    <div className="flex items-center gap-2">
+      <select
+        value={p.necesidad ?? ''}
+        onChange={e => cambiarNecesidad(p, e.target.value)}
+        aria-label={`Necesidad de ${p.name}`}
+        className="form-select text-sm py-1.5 min-w-[10rem]"
+      >
+        <option value="">—</option>
+        {NECESIDADES.map(n => <option key={n.id} value={n.id}>{n.label}</option>)}
+      </select>
+      {/* Puesta por la regla automática y sin revisar: se confirma
+          con un toque o se cambia en el selector. */}
+      {p.necesidadOrigen === 'auto' && (
+        <button
+          type="button"
+          onClick={() => confirmarNecesidad(p)}
+          aria-label={`Confirmar la necesidad de ${p.name}`}
+          title="La puso Healthier según el nombre. Confirmala si está bien."
+          className="inline-flex items-center gap-1 shrink-0 rounded-full bg-brand-muted text-brand-hover px-2.5 py-1 text-xs font-semibold hover:bg-brand hover:text-white transition-colors"
+        >
+          <Check className="h-3.5 w-3.5" weight="bold" /> Confirmar
+        </button>
+      )}
+    </div>
+  )
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-start justify-between">
@@ -367,36 +394,15 @@ export default function PharmacyCatalog({ profile }) {
                       />
                       <span>{p.name}</span>
                     </div>
+                    {/* En pantallas chicas no hay columna Necesidad: va debajo del nombre. */}
+                    <div className="lg:hidden mt-2">{selectorNecesidad(p)}</div>
                   </td>
                   <td className="table-cell max-md:hidden text-text-secondary">{p.presentation || '—'}</td>
                   <td className="table-cell">{formatARS(p.price)}</td>
                   <td className="table-cell">{p.stockQuantity}</td>
                   <td className="table-cell max-sm:hidden">{PRESCRIPTION_TYPE_LABELS[p.prescriptionType] ?? PRESCRIPTION_TYPE_LABELS.venta_libre}</td>
                   <td className="table-cell max-lg:hidden">
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={p.necesidad ?? ''}
-                        onChange={e => cambiarNecesidad(p, e.target.value)}
-                        aria-label={`Necesidad de ${p.name}`}
-                        className="form-select text-sm py-1.5 min-w-[10rem]"
-                      >
-                        <option value="">—</option>
-                        {NECESIDADES.map(n => <option key={n.id} value={n.id}>{n.label}</option>)}
-                      </select>
-                      {/* Puesta por la regla automática y sin revisar: se confirma
-                          con un toque o se cambia en el selector. */}
-                      {p.necesidadOrigen === 'auto' && (
-                        <button
-                          type="button"
-                          onClick={() => confirmarNecesidad(p)}
-                          aria-label={`Confirmar la necesidad de ${p.name}`}
-                          title="La puso Healthier según el nombre. Confirmala si está bien."
-                          className="inline-flex items-center gap-1 shrink-0 rounded-full bg-brand-muted text-brand-hover px-2.5 py-1 text-xs font-semibold hover:bg-brand hover:text-white transition-colors"
-                        >
-                          <Check className="h-3.5 w-3.5" weight="bold" /> Confirmar
-                        </button>
-                      )}
-                    </div>
+                    {selectorNecesidad(p)}
                   </td>
                 </tr>
               ))}

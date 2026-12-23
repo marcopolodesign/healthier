@@ -8,7 +8,7 @@ import { pharmacyService } from '../../services/pharmacyService'
 import { toast } from '../../components/Toast'
 import { formatARS as fmtPrice } from '../../lib/format'
 import {
-  necesitaReceta, tieneFoto, gruposDelMosaico, nombreLegible,
+  necesitaReceta, tieneFoto, gruposDelMosaico, nombreLegible, coincideBusqueda,
 } from '../../lib/pharmacyProducts'
 import { usePharmacyCart } from '../../context/PharmacyCartContext'
 
@@ -120,9 +120,10 @@ function ProductTile({ product, quantity, cubierto, onAdd, onRemove, onPedirRece
           )}
         </div>
       </div>
-      {/* Nombre en una línea y abajo, en gris, presentación y precio. */}
-      <p className="text-[15px] leading-[19px] font-medium text-text-primary mt-2.5 truncate" title={product.name}>{nombre}</p>
-      <p className="text-[14px] leading-[18px] text-text-secondary mt-0.5 truncate">{[presentacion, fmtPrice(product.price)].filter(Boolean).join(' · ')}</p>
+      {/* El nombre entero (hasta tres líneas: la dosis va al final y no se puede
+          cortar) y abajo, en gris, presentación y precio. */}
+      <p className="text-[15px] leading-[19px] font-medium text-text-primary mt-2.5 line-clamp-3" title={product.name}>{nombre}</p>
+      <p className="text-[14px] leading-[18px] text-text-secondary mt-0.5">{[presentacion, fmtPrice(product.price)].filter(Boolean).join(' · ')}</p>
     </div>
   )
 }
@@ -436,8 +437,7 @@ export default function Pharmacy({ profile }) {
   const filteredProducts = useMemo(() => {
     let result = enCatalogo
     if (query) {
-      const q = query.toLowerCase()
-      result = result.filter(p => p.name.toLowerCase().includes(q) || (p.description && p.description.toLowerCase().includes(q)))
+      result = result.filter(p => coincideBusqueda(p, query))
     }
     // Los productos viejos pueden no tener la categoría de venta cargada:
     // cuentan como venta libre, el default de la columna (migración 129).

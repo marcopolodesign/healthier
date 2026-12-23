@@ -223,14 +223,15 @@ if (corre('pendiente')) await caso('4 · Pendiente compartida: la farmacia autor
   const avisos = () => rest(`notificaciones?user_id=eq.${TITULAR}&tipo=eq.receta-autorizada&created_at=gt.${t0}&select=titulo&order=created_at`)
 
   const paciente = await sesion(PACIENTE, { mobile: true })
-  // Lo que ve el paciente en "Tus recetas vigentes": el estado de cada una.
+  // Lo que ve el paciente en la farmacia: el estado de cada una.
   const verFarmacia = async nombre => {
     await paciente.page.goto(`${WEB}/paciente/farmacia`, { waitUntil: 'networkidle' }); await paciente.page.waitForTimeout(3500)
-    const seccion = paciente.page.getByText('Tus recetas vigentes').first()
+    const seccion = paciente.page.getByText(/Recetado por tu médico|Pendiente de autorización/).first()
     if (await seccion.count()) await seccion.scrollIntoViewIfNeeded()
     await foto(paciente.page, nombre)
-    const tarjeta = med => paciente.page.locator('div.rounded-\\[24px\\]').filter({ hasText: med.nombre }).filter({ hasText: /Vigente|Pendiente de autorización/ }).first()
-    const estado = async med => (await tarjeta(med).count()) ? ((await tarjeta(med).innerText()).match(/Vigente|Pendiente de autorización/) ?? [''])[0] : ''
+    // Vigente = la tarjeta "Recetado por tu médico"; si no, "Pendiente de autorización".
+    const tarjeta = (med, texto) => paciente.page.locator('div.rounded-\\[24px\\]').filter({ hasText: med.nombre }).filter({ hasText: texto }).count()
+    const estado = async med => (await tarjeta(med, /Pendiente de autorización/)) ? 'Pendiente de autorización' : (await tarjeta(med, /Recetado por tu médico/)) ? 'Vigente' : ''
     return { a: await estado(MED_A), b: await estado(MED_B) }
   }
   assert.deepEqual(await verFarmacia('4-paciente-antes'), { a: 'Pendiente de autorización', b: 'Pendiente de autorización' })
