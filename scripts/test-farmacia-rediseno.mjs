@@ -74,6 +74,19 @@ async function necesidades() {
     ['Alprazolam Micr.1 Mg Compx30', null],
     ['Microterol Sol P/Neb X 20 Ml', null],
     ['Procto-Metadyne Cr X 20 G', null],
+    // Migración 279: droga, vía y forma según el vademécum.
+    ['Amoxidal 500 Comp X 16', 'antibioticos'],
+    ['Lotrial D Comp X 30', 'presion'],
+    ['Ibupirac 600 Mg Comp X 10', 'dolor'],
+    ['Alerpriv Comp X 30', 'resfrio'],
+    ['Paracetamol Raffo Grip Nf X20', 'resfrio'],
+    ['Lisovyr Ung X 5 G', 'piel'],
+    ['Lisovyr 400 Mg Comp X 35', null],
+    ['Corteroid Cr X 30 G', 'piel'],
+    ['Corteroid Ret F-Amp X1 X2ml', null],
+    ['Rivotril 2 Mg Comp X 30', null],
+    ['Tobradex Sol Oft X 5 Ml', null],
+    ['Yasmin Comp X 21', null],
   ]) {
     const { data, error } = await sb.rpc('farmacia_necesidad_sugerida', { p_nombre: nombre })
     if (error) { console.log(`🔴 farmacia_necesidad_sugerida: ${error.message} (¿falta la migración 248?)`); fallas++; return }
