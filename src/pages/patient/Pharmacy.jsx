@@ -7,7 +7,7 @@ import {
 import { pharmacyService } from '../../services/pharmacyService'
 import { toast } from '../../components/Toast'
 import { formatARS as fmtPrice } from '../../lib/format'
-import { PRESCRIPTION_TYPES, PRESCRIPTION_TYPE_PATIENT_LABELS, necesitaReceta } from '../../lib/pharmacyProducts'
+import { PRESCRIPTION_TYPES, PRESCRIPTION_TYPE_PATIENT_LABELS, necesitaReceta, tieneFoto } from '../../lib/pharmacyProducts'
 import { usePharmacyCart } from '../../context/PharmacyCartContext'
 
 const CATEGORY_LABELS = {
@@ -287,12 +287,6 @@ export default function Pharmacy({ profile }) {
   const cart = usePharmacyCart()
   const [selectedCategory, setSelectedCategory] = useState(null)
   const [showStockOnly, setShowStockOnly] = useState(true)
-  // 🔴 Arrancaba en `true`: el catálogo escondía todo producto sin foto.
-  // Mientras las fotos existían —aunque estuvieran rotas— no se notaba; al
-  // sacar las URLs muertas el catálogo quedó en CERO productos (2026-09-17).
-  // Una farmacia no puede esconderle un medicamento a un paciente porque le
-  // falta la foto: el filtro queda, pero hay que prenderlo a propósito.
-  const [showWithPhotoOnly, setShowWithPhotoOnly] = useState(false)
   const [prescriptionType, setPrescriptionType] = useState(null) // null = todas
   const [showFilters, setShowFilters] = useState(false)
   const misRecetasRef = useRef(null)
@@ -310,8 +304,8 @@ export default function Pharmacy({ profile }) {
     ])
       .then(([all, feat, sugg, rec]) => {
         setAllProducts(all)
-        setFeatured(feat)
-        setSuggested(sugg)
+        setFeatured(feat.filter(tieneFoto))
+        setSuggested(sugg.filter(tieneFoto))
         setRecetas(rec)
       })
       .catch(err => toast.error(err?.message || 'Error al cargar la farmacia'))
@@ -331,6 +325,10 @@ export default function Pharmacy({ profile }) {
     pharmacyService.getMisRecetas().then(setRecetas).catch(() => {})
   }, [profile?.id, cart.orderId])
 
+  // Lo que no tiene foto no se muestra en el catálogo ni en el buscador (Mateo,
+  // 2026-12-23). `productById` queda con todos a propósito: si a un paciente se
+  // lo recetaron, lo sigue viendo —y comprando— en la tarjeta de su receta.
+  const enCatalogo = useMemo(() => allProducts.filter(tieneFoto), [allProducts])
   const productById = useMemo(() => new Map(allProducts.map(p => [p.id, p])), [allProducts])
   const vigentes = useMemo(() => recetas.filter(r => r.estado === 'vigente'), [recetas])
   const pendientesDeAutorizacion = useMemo(() => recetas.filter(r => r.estado === 'pendiente'), [recetas])
@@ -369,11 +367,11 @@ export default function Pharmacy({ profile }) {
     />
   )
 
-  const hayFiltros = !!query || !!selectedCategory || !!prescriptionType || showWithPhotoOnly || !showStockOnly
+  const hayFiltros = !!query || !!selectedCategory || !!prescriptionType || !showStockOnly
 
   // Filter products
   const filteredProducts = useMemo(() => {
-    let result = allProducts
+    let result = enCatalogo
 
     if (query) {
       const searchLower = query.toLowerCase()
@@ -390,11 +388,8 @@ export default function Pharmacy({ profile }) {
     if (prescriptionType) {
       result = result.filter(p => (p.prescriptionType ?? 'venta_libre') === prescriptionType)
     }
-    // Con foto: no se aplica cuando el paciente está buscando algo puntual —
-    // ahí quiere encontrarlo aunque no tenga imagen.
-    if (showWithPhotoOnly && !query) result = result.filter(p => p.imageUrl)
     return result
-  }, [allProducts, query, selectedCategory, showStockOnly, showWithPhotoOnly, prescriptionType])
+  }, [enCatalogo, query, selectedCategory, showStockOnly, prescriptionType])
 
   const ventaLibre = useMemo(() => filteredProducts.filter(p => !necesitaReceta(p)), [filteredProducts])
   const conReceta = useMemo(() => filteredProducts.filter(necesitaReceta), [filteredProducts])
@@ -505,15 +500,6 @@ export default function Pharmacy({ profile }) {
                     />
                     Solo en stock
                   </label>
-                  <label className="flex items-center gap-2 text-sm font-medium text-text-primary cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showWithPhotoOnly}
-                      onChange={(e) => setShowWithPhotoOnly(e.target.checked)}
-                      className="w-4 h-4 rounded border-border-default"
-                    />
-                    Solo con foto
-                  </label>
                 </div>
               </div>
             )}
@@ -532,7 +518,6 @@ export default function Pharmacy({ profile }) {
               <div className="text-center py-12">
                 <ShoppingBag className="h-10 w-10 text-text-muted mx-auto mb-3" />
                 <p className="text-text-secondary">{query ? 'No encontramos productos' : 'Sin productos disponibles'}</p>
-                {!query && showWithPhotoOnly && <p className="text-xs text-text-tertiary mt-1">Probá desactivar "Solo con foto" en Filtros</p>}
               </div>
             ) : (
               <GrillaConMas items={filteredProducts} render={p => tarjeta(p)} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" />
