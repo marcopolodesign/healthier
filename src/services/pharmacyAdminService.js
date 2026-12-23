@@ -136,9 +136,10 @@ export const pharmacyAdminService = {
       price: r.precio,
       stockQuantity: r.stock,
       prescriptionType: r.prescriptionType,
-      // Sólo si el Excel trae la columna "Necesidad": un archivo sin ella (el
-      // que sale del sistema de la farmacia) no borra lo que ya estaba.
-      ...(r.necesidad !== undefined && { necesidad: r.necesidad }),
+      // Sólo si la celda "Necesidad" trae un valor. Vacía o sin columna: en un
+      // alta la pone la regla; en un producto que ya existe queda la que tenía
+      // (mandar null la borraba y bloqueaba la regla). Se quita desde el panel.
+      ...(r.necesidad && { necesidad: r.necesidad }),
     })
 
     const skus = rows.map(r => r.sku).filter(Boolean)
