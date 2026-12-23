@@ -88,10 +88,17 @@ function sembrarConsulta() {
   const out = execFileSync('node', [join(RAIZ, 'scripts/seed-videollamada.mjs'), '--profesional', PRO], { encoding: 'utf8' })
   return out.match(/Consulta:\s+(\S+)/)[1]
 }
+// Antes de la consulta hay una pantalla que prueba cámara y micrófono.
+async function irAlRecetario(page) {
+  const entrar = page.getByRole('button', { name: 'Entrar a la consulta' }), pestania = page.getByText('Recetario', { exact: true })
+  await entrar.or(pestania).first().waitFor({ timeout: 20000 })
+  if (await entrar.count()) { await entrar.click({ timeout: 20000 }); await page.waitForTimeout(3000); await cerrarTour(page) }
+  await pestania.click(); await page.waitForTimeout(1500)
+}
 async function abrirRecetario(page, consulta) {
   await page.goto(`${WEB}/profesional/videollamada/${consulta}`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(4000); await cerrarTour(page)
-  await page.getByText('Recetario', { exact: true }).click(); await page.waitForTimeout(1500)
+  await irAlRecetario(page)
 }
 async function cargarMedicacion(page, med) {
   if (!(await page.getByPlaceholder(/Buscá en el vademécum/).count())) {
@@ -180,7 +187,7 @@ if (corre('a_revisar')) await caso('2 y 5 · "A revisar": no se re-emite, se anu
   assert.equal(status, 200, JSON.stringify(cuerpo))
   assert.equal(cuerpo.sinUbicar.length, 2)
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3000); await cerrarTour(page)
-  await page.getByText('Recetario', { exact: true }).click(); await page.waitForTimeout(1500)
+  await irAlRecetario(page)
   await foto(page, '3-a-revisar-recetario')
   assert.match(await renglon(page, MED_A).innerText(), /Recetas emitidas en este lote/)
   assert.equal(await renglon(page, MED_A).locator('input[type="checkbox"]').count(), 0, 'no se puede volver a emitir')
@@ -196,7 +203,7 @@ if (corre('a_revisar')) await caso('2 y 5 · "A revisar": no se re-emite, se anu
   assert.ok(an.sinConfirmar > 0, 'la anulación quedó sin confirmar')
   for (const f of antes) await rest(`clinical_medications?id=eq.${f.id}`, { method: 'PATCH', body: JSON.stringify({ rcta_recetas: buenas }) })
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3000); await cerrarTour(page)
-  await page.getByText('Recetario', { exact: true }).click(); await page.waitForTimeout(1500)
+  await irAlRecetario(page)
   await foto(page, '3-a-revisar-reintentar')
   const resp = page.waitForResponse(r => r.url().includes('/functions/v1/rcta-anular'), { timeout: 90000 })
   await renglon(page, MED_A).getByRole('button', { name: /Reintentar/ }).click()
@@ -262,7 +269,7 @@ if (corre('pendiente')) await caso('4 · Pendiente compartida: la farmacia autor
   assert.deepEqual(await verFarmacia('4-paciente-tras-r2'), { a: 'Vigente', b: 'Vigente' })
   // Se limpia desde el recetario.
   await pro.page.reload({ waitUntil: 'networkidle' }); await pro.page.waitForTimeout(3000); await cerrarTour(pro.page)
-  await pro.page.getByText('Recetario', { exact: true }).click(); await pro.page.waitForTimeout(1500)
+  await irAlRecetario(pro.page)
   const an = await anularDesde(pro.page, MED_A)
   assert.equal(an.cuerpo.sinConfirmar, 0)
   for (const s of [pro, paciente, farmacia]) await s.ctx.close()
