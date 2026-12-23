@@ -32,7 +32,8 @@ const key = esProd ? env.VITE_SUPABASE_ANON_KEY : env.HEALTHIER_STAGING_SUPABASE
 if (esProd && url && !url.includes(PROD_REF)) { console.error('VITE_SUPABASE_URL no apunta a producción'); process.exit(2) }
 if (!url || !key) { console.error(`Faltan la URL o la clave pública de ${ambiente}`); process.exit(2) }
 
-const SIEMPRE_CON_RECETA = /^(nobactam|microsulf|sinurit|tanezox|finasept|ely diar|viripotens|onkostatil|tezulina|finaband)/i
+// Las 10 primeras, por vademécum; el resto, la hoja MEDICINAL del Excel de Farmacia Berutti.
+const SIEMPRE_CON_RECETA = /^(nobactam|microsulf|sinurit|tanezox|finasept|ely diar|viripotens|onkostatil|tezulina|finaband|anexa|atenolol|cracox|custey|diastone|enromic|entarsol|finlipol|intersules|kemanat|mell |micro-cape|microterol|procto-metadyne|redugluc|rhinal|semanar|sulocten|tanavat|teralmina|travelgum|triplex|turbulina)/i
 const supabase = createClient(url, key)
 const productos = (await traerTodo(() => supabase
   .from('pharmacy_products').select('id, name, prescription_type, image_url').order('id')))
