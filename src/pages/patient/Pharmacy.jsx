@@ -124,6 +124,8 @@ function ProductTile({ product, quantity, cubierto, onAdd, onRemove, onPedirRece
           cortar) y abajo, en gris, presentación y precio. */}
       <p className="text-[15px] leading-[19px] font-medium text-text-primary mt-2.5 line-clamp-3" title={product.name}>{nombre}</p>
       <p className="text-[14px] leading-[18px] text-text-secondary mt-0.5">{[presentacion, fmtPrice(product.price)].filter(Boolean).join(' · ')}</p>
+      {/* Hay fotos que muestran la caja de otra dosis: vale la escrita (Mateo, 2026-12-24). */}
+      {hasImage && <p className="text-[12px] leading-[16px] text-text-secondary mt-0.5">Imagen ilustrativa</p>}
     </div>
   )
 }
@@ -232,6 +234,7 @@ function RecetadoCard({ receta, productos, cart, siguientes = [] }) {
               <p className="text-[13px] text-text-secondary mt-1 whitespace-nowrap">
                 {[vale, receta.venceAt && `hasta el ${ddmm(receta.venceAt)}`].filter(Boolean).join(' · ')}
               </p>
+              {principal.imageUrl && <p className="text-[12px] text-text-secondary mt-1">Imagen ilustrativa</p>}
             </div>
           </div>
         ) : (
