@@ -156,6 +156,8 @@ async function necesidades() {
   }
 }
 
+igual((readFileSync(new URL('../src/pages/patient/Pharmacy.jsx', import.meta.url), 'utf8').match(/>Imagen ilustrativa</g) ?? []).length, 2, 'tarjeta de producto y de receta avisan "Imagen ilustrativa"')
+
 if (!process.argv.includes('--sin-red')) await necesidades()
 
 console.log(fallas ? `\n🔴 ${fallas} falla(s)` : '\nTODO OK')
