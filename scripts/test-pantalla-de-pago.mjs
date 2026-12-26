@@ -64,3 +64,24 @@ test('"Llegaron al pago y no pagaron" pagina los hitos (PostgREST corta en 1000)
   assert.match(servicio, /\.range\(desdeFila/)
   assert.ok(!/\.limit\(5000\)/.test(servicio), 'volvió .limit(5000) sin paginar')
 })
+
+// 3. (2026-12-25) La tarjeta nueva se cobra en UN paso: el botón del Brick dice
+//    "Pagar $X" y no hay que guardarla antes. Guardar es opcional y va después
+//    (turno confirmado → /paciente/agregar-tarjeta).
+const selector = fs.readFileSync(new URL('../src/components/payment/SavedCardSelector.jsx', import.meta.url), 'utf8')
+const confirmado = fs.readFileSync(new URL('../src/pages/patient/BookingConfirmed.jsx', import.meta.url), 'utf8')
+
+test('la tarjeta nueva se cobra directo, sin guardarla antes', () => {
+  assert.ok(/mode="charge"/.test(selector), 'el Brick de tarjeta nueva no está en mode="charge"')
+  assert.ok(!/mode=\{[^}]*'save'/.test(selector), 'volvió el modo "guardar primero" en el pago')
+  assert.ok(!/Guardar esta tarjeta para la próxima compra/.test(selector), 'volvió el tilde de guardar en el pago')
+  assert.ok(/Pagar \$\$\{amount/.test(selector), 'el botón de la tarjeta nueva no dice "Pagar $monto"')
+})
+
+test('sin tarjetas guardadas el formulario arranca abierto', () => {
+  assert.ok(/if \(!data\?\.length\) setAddCardMode\(true\)/.test(selector))
+})
+
+test('guardar la tarjeta se ofrece después de pagar', () => {
+  assert.ok(confirmado.includes("navigate('/paciente/agregar-tarjeta')") && confirmado.includes('Guardar una tarjeta para la próxima'))
+})

@@ -134,22 +134,13 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
   const [deleteError, setDeleteError] = useState(null)
   const [cvv, setCvv] = useState('')
   const [cvvError, setCvvError] = useState(null)
-  // ── E1: guardar la tarjeta nueva desde el primer pago ──────────────────────
-  // Prendida, la tarjeta nueva se guarda primero (mp-save-card, sin tocar) y el
-  // cobro se hace después con la MISMA mecánica de re-tokenización por CVV que
-  // ya existe para una tarjeta guardada — ver `getSavedCardCharge` más abajo.
-  // Apagada, el camino es exactamente el de siempre (mode="charge").
-  //
-  // Arranca PRENDIDA (Mateo, 2026-09-07). El default anterior era apagada y casi
-  // nadie la marcaba, así que el segundo pago volvía a pedir la tarjeta entera.
-  // El costo de este default es un paso más en el primer pago —el CVV se tipea
-  // dos veces, una en el Brick para guardar y otra para cobrar—; el paciente
-  // que no lo quiera la destilda, y si guardar falla está el escape de abajo.
-  const [guardarNueva, setGuardarNueva] = useState(true)
-  // Con el guardado prendido por default, el paciente termina de cargar la
-  // tarjeta y aterriza en un campo de CVV vacío sin saber por qué. Esta marca
-  // le explica qué pasó y qué le falta para pagar.
-  const [idRecienGuardada, setIdRecienGuardada] = useState(null)
+  // ── Tarjeta nueva: se cobra directo, en un solo paso (Mateo, 2026-12-25) ──
+  // Antes (E1, 2026-09-07) se guardaba primero y se cobraba después: el botón
+  // del Brick decía "Guardar tarjeta" y el CVV se tipeaba dos veces. De 8
+  // pacientes nuevos que llegaron al pago, 4 cargaron tarjeta. El token de MP es
+  // de un solo uso, así que "guardar y pagar" con un toque no existe: se cobra
+  // directo y guardar la tarjeta queda para después (pantalla de turno
+  // confirmado → /paciente/agregar-tarjeta, y Perfil).
 
   // ── Load saved cards ───────────────────────────────────────────────────────
   const loadCards = useCallback(async () => {
@@ -162,6 +153,9 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
       return
     }
     setCards(data ?? [])
+    // Sin tarjetas guardadas, el formulario ya abierto: el paciente nuevo ve
+    // los campos y el botón "Pagar $X" sin tener que buscar "Agregar tarjeta".
+    if (!data?.length) setAddCardMode(true)
     // Auto-select the first card if none is selected and we have cards
     if (!selectedCardId && data?.length > 0) {
       onCardSelected?.(data[0].id)
@@ -207,22 +201,6 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
   const handleNewCardCharge = (chargeInfo) => {
     setAddCardMode(false)
     onNewCardCharge?.(chargeInfo)
-  }
-
-  // ── New card, "guardar para la próxima" marcado ────────────────────────────
-  // El Brick corrió en mode="save": la tarjeta YA está guardada en
-  // `payment_methods` (mp-save-card, sin cambios). Acá no se cobra nada
-  // todavía — se recarga la lista, se selecciona la tarjeta recién guardada
-  // y se cierra el panel. El cobro lo dispara el botón "Confirmar y Pagar"
-  // de siempre, por el camino de tarjeta-guardada-con-CVV que ya existe
-  // (`getSavedCardCharge`) — no hay ningún cobro nuevo que escribir acá.
-  const handleNewCardSaved = async (savedCardData) => {
-    setAddCardMode(false)
-    await loadCards()
-    if (savedCardData?.id) {
-      onCardSelected?.(savedCardData.id)
-      setIdRecienGuardada(savedCardData.id)
-    }
   }
 
   // ── Imperative API for the parent's "Confirmar y Pagar" button ────────────
@@ -348,9 +326,6 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
                 <label htmlFor="cvv-tarjeta-guardada" className="block text-[14px] font-medium text-[#2D2A26] mb-1.5">
                   Código de seguridad
                 </label>
-                {idRecienGuardada && selectedCardId === idRecienGuardada && (
-                  <p className="text-[14px] text-[#6B6560] mb-2">Guardamos tu tarjeta. Ingresá el código para confirmar el pago.</p>
-                )}
                 <input
                   id="cvv-tarjeta-guardada"
                   type="password"
@@ -394,11 +369,6 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
             <LockKey size={16} className="text-[#6B6560] shrink-0" />
             Código de seguridad de {brandLabel(selectedCard.cardBrand)} terminada en {selectedCard.lastFour ?? '????'}
           </label>
-          {idRecienGuardada && selectedCardId === idRecienGuardada && (
-            <p className="text-xs text-[#6B6560]">
-              Guardamos tu tarjeta. Ingresá el código de seguridad para confirmar el pago.
-            </p>
-          )}
           <input
             id="cvv-tarjeta-guardada"
             type="password"
@@ -453,59 +423,21 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
 
           {publicKey ? (
             <>
-              {/* E1 — tildada por default; sigue siendo elección del paciente,
-                  que la puede destildar antes de cargar la tarjeta. */}
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={guardarNueva}
-                  onChange={(e) => setGuardarNueva(e.target.checked)}
-                  className="h-4 w-4 accent-[#7CB38B]"
-                />
-                <span className="text-sm text-[#2D2A26]">Guardar esta tarjeta para la próxima compra</span>
-              </label>
-
-              {/* `key` fuerza que el Brick se vuelva a montar entero al
-                  cambiar de modo: MPCardHolder congela `mode`/`submitLabel`
-                  en el primer render (ver el comentario de `inicialRef` ahí
-                  adentro) para no vaciarle el formulario al paciente
-                  mientras tipea. Acá el cambio de modo pasa ANTES de tipear
-                  nada, así que remontar es seguro y necesario. */}
               <MPCardHolder
-                key={guardarNueva ? 'save' : 'charge'}
                 publicKey={publicKey}
                 // El monto real sólo se usa para pedir cuotas; el Brick le pone
                 // su propio piso (MP_MONTO_MINIMO_ARS). Lo que se le cobra al
                 // paciente lo decide el servidor, y lo que ve es `submitLabel`.
                 amount={amount ?? undefined}
-                mode={guardarNueva ? 'save' : 'charge'}
+                mode="charge"
                 payerEmail={payerEmail}
-                submitLabel={
-                  guardarNueva
-                    ? 'Guardar tarjeta'
-                    : (etiquetaPagar ?? (amount ? `Pagar $${amount.toLocaleString('es-AR')}` : 'Pagar'))
-                }
-                onSuccess={guardarNueva ? handleNewCardSaved : handleNewCardCharge}
+                submitLabel={etiquetaPagar ?? (amount ? `Pagar $${amount.toLocaleString('es-AR')}` : 'Pagar')}
+                onSuccess={handleNewCardCharge}
                 onError={(err) => {
                   console.error('[SavedCardSelector] new card error:', err)
                 }}
               />
 
-              {/* Si guardar falla, el pago no se pierde: se puede seguir sin
-                  guardar. El token que tokenizó el Brick para "guardar" ya se
-                  gastó en ese intento (MP los invalida en el primer uso), así
-                  que la salida es volver a mode="charge" y cargar la tarjeta
-                  una vez más — no hay forma de recuperar ese token para
-                  cobrar directo sin tocar mp-payment/mp-save-card. */}
-              {guardarNueva && (
-                <button
-                  type="button"
-                  onClick={() => setGuardarNueva(false)}
-                  className="text-xs text-[#6B6560] hover:text-[#2D2A26] underline underline-offset-2 transition-colors"
-                >
-                  ¿Problema para guardarla? Pagá sin guardar la tarjeta
-                </button>
-              )}
             </>
           ) : (
             <div className="flex items-start gap-2 bg-[#E4A853]/10 border border-[#E4A853]/30 rounded-xl px-4 py-3">
