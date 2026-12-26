@@ -98,6 +98,15 @@ function normalizeProCard(raw, modality = null) {
 }
 
 // ── Component ─────────────────────────────────────────────────
+// "2026-12-26" → "viernes 26/12". La fecha del turno es local (sin hora), por
+// eso se arma con año/mes/día y no con new Date(string), que la leería en UTC.
+function fechaLegible(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '')
+  if (!m) return iso || '—'
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return `${d.toLocaleDateString('es-AR', { weekday: 'long' })} ${m[3]}/${m[2]}`
+}
+
 export default function ReservarConsulta({ profile }) {
   // Habilitación de cada vertical: sale de `vertical_settings`, no del código.
   const { verticales: VERTICALS } = useVerticales()
@@ -1178,7 +1187,7 @@ export default function ReservarConsulta({ profile }) {
                   : []),
                 { label: 'Profesional', value: selectedPro.name },
                 { label: 'Modalidad',   value: modality === 'virtual' ? 'Videoconsulta' : 'Presencial' },
-                { label: 'Fecha',       value: selectedDate || '—' },
+                { label: 'Fecha',       value: fechaLegible(selectedDate) },
                 {
                   label: 'Horario',
                   value: selectedFranja

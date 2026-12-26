@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { CheckCircle, Calendar, VideoCamera, MapPin, CaretRight, Plus } from '@phosphor-icons/react'
 import { consultationsService, perfilDelProfesional } from '../../services/consultationsService'
+import { mpService } from '../../services/mpService'
 import { isActive as puedeEntrarYa } from '../../components/patient/ActiveAppointmentBanner'
 import ComoLlegarCard from '../../components/patient/ComoLlegarCard'
 import { inicialesDe } from '../../lib/format'
@@ -27,6 +28,12 @@ function SkeletonRow() {
 export default function BookingConfirmed({ profile }) {
   const { consultationId } = useParams()
   const navigate = useNavigate()
+  // Guardar la tarjeta es opcional y va DESPUÉS de pagar (el pago es de un
+  // solo paso desde 2026-12-25): se ofrece sólo a quien no tiene ninguna.
+  const [sinTarjetas, setSinTarjetas] = useState(false)
+  useEffect(() => {
+    mpService.getMyCards().then(({ data, error }) => { if (!error) setSinTarjetas((data ?? []).length === 0) }).catch(() => {})
+  }, [])
   const [consultation, setConsultation] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -230,6 +237,14 @@ export default function BookingConfirmed({ profile }) {
                 Reservar otro turno
               </button>
             </>
+          )}
+          {sinTarjetas && (
+            <button
+              onClick={() => navigate('/paciente/agregar-tarjeta')}
+              className="text-[13px] text-text-secondary underline underline-offset-2 mt-1"
+            >
+              Guardar una tarjeta para la próxima
+            </button>
           )}
         </div>
 
