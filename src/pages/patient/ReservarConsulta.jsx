@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, VideoCamera, MapPin, Star, CaretRight, Check,
-  CircleNotch, PawPrint, Plus,
+  CircleNotch, PawPrint, Plus, CalendarBlank,
 } from '@phosphor-icons/react'
 import { professionalService } from '../../services/professionalService'
 import { availabilityService } from '../../services/availabilityService'
@@ -17,6 +17,7 @@ import { useEspecialidades } from '../../hooks/useEspecialidades'
 import { toast } from '../../components/Toast'
 import { track } from '../../utils/analytics'
 import { inicialesDe } from '../../lib/format'
+import { CabeceraProfesional, TarjetaTurno, especialidadLegible, pesos } from '../../components/payment/FichaDeTurno'
 import { ofreceModalidad } from '../../lib/modalidad'
 
 // Verticals that trigger the clinica auto-match flow
@@ -411,6 +412,8 @@ export default function ReservarConsulta({ profile }) {
   // Con grupo familiar, "¿para quién?" se pregunta igual aunque se haya entrado
   // directo al resumen desde el perfil (los familiares llegan después del primer render).
   const paraPreguntado = useRef(false)
+  // Se cambió la modalidad desde el resumen: al elegirla se vuelve al resumen.
+  const volverAlResumen = useRef(false)
   useEffect(() => {
     if (step === 'para') { paraPreguntado.current = true; return }
     // Veterinaria no pregunta para quién (es la mascota).
@@ -525,6 +528,7 @@ export default function ReservarConsulta({ profile }) {
   }
 
   const goBack = () => {
+    volverAlResumen.current = false
     const i = steps.indexOf(step)
     if (i <= 0) { navigate(-1); return }
     setStep(steps[i - 1])
@@ -536,6 +540,14 @@ export default function ReservarConsulta({ profile }) {
   const handleAfterModality = (verticalOverride) => {
     const vertical = verticalOverride || selectedVertical
     if (!vertical || !modality) return
+    // "Cambiar modalidad" desde el resumen: el profesional y el horario ya
+    // están elegidos, se vuelve al resumen con el precio de la nueva modalidad
+    // (si el profesional no la ofrece, el resumen lo avisa y no deja pagar).
+    if (volverAlResumen.current && selectedPro && selectedDate && selectedFranja) {
+      volverAlResumen.current = false
+      setStep('confirm')
+      return
+    }
     track('booking_mode_select', {
       mode: modality === 'virtual' ? 'videoconsulta' : modality,
       vertical: vertical.id,
@@ -1173,45 +1185,51 @@ export default function ReservarConsulta({ profile }) {
         )}
         {step === 'confirm' && precarga !== 'pendiente' && selectedVertical && selectedPro && (
           <>
-            <h1 className="font-serif font-bold text-3xl text-text-primary">
-              Resumen del turno
-            </h1>
-            <div className="bg-bg-secondary rounded-2xl border border-border-default divide-y divide-border-default overflow-hidden">
-              {[
-                { label: 'Especialidad', value: selectedVertical.nombre },
-                ...(selectedVertical.id === 'veterinaria' && petName
-                  ? [{ label: 'Mascota', value: `${petName}${petSpecies ? ` (${petSpecies})` : ''}` }]
-                  : []),
-                ...(paraId && paraId !== profile?.id && paraNombre
-                  ? [{ label: 'Paciente', value: paraNombre }]
-                  : []),
-                { label: 'Profesional', value: selectedPro.name },
-                { label: 'Modalidad',   value: modality === 'virtual' ? 'Videoconsulta' : 'Presencial' },
-                { label: 'Fecha',       value: fechaLegible(selectedDate) },
-                {
-                  label: 'Horario',
-                  value: selectedFranja
-                    ? `${fmtTime(selectedFranja.startTime)} – ${fmtTime(selectedFranja.endTime)}`
-                    : '—',
-                },
-                { label: 'Precio',      value: precioDelTurno() != null ? `$${Number(precioDelTurno()).toLocaleString('es-AR')}` : '—' },
-              ].map((row, i) => (
-                <div key={i} className="flex items-center justify-between px-4 py-3">
-                  <span className="text-[13px] text-text-tertiary">{row.label}</span>
-                  <span className="text-[13px] font-semibold text-text-primary text-right">{row.value}</span>
-                </div>
-              ))}
+            {paraId && paraId !== profile?.id && paraNombre && (
+              <p className="text-[14px] text-text-secondary">Paciente: <span className="text-text-primary">{paraNombre}</span></p>
+            )}
+            {selectedVertical.id === 'veterinaria' && petName && (
+              <p className="text-[14px] text-text-secondary">Mascota: <span className="text-text-primary">{petName}{petSpecies ? ` (${petSpecies})` : ''}</span></p>
+            )}
+            <CabeceraProfesional
+              nombre={selectedPro.name}
+              avatar={selectedPro.avatarUrl}
+              especialidad={especialidadLegible(selectedPro.specialty, porSlug) ?? selectedVertical.nombre}
+              modalidad={modality}
+            />
+            <TarjetaTurno
+              scheduledAt={selectedDate && selectedFranja
+                ? new Date(`${selectedDate}T${selectedFranja.startTime.slice(0, 5)}:00-03:00`).toISOString()
+                : null}
+              etiquetaMonto="Precio"
+              monto={precioDelTurno() != null ? pesos(precioDelTurno()) : '—'}
+            />
+            <div className="bg-white rounded-3xl px-4 divide-y divide-border-subtle">
+              <button
+                type="button"
+                onClick={() => setStep('datetime')}
+                className="w-full flex items-center gap-3 min-h-[56px] text-left"
+              >
+                <CalendarBlank className="w-6 h-6 text-text-primary" />
+                <span className="flex-1 text-[17px] text-text-primary">Cambiar fecha y horario</span>
+                <CaretRight className="w-[18px] h-[18px] text-text-tertiary" />
+              </button>
+              <button
+                type="button"
+                onClick={() => { volverAlResumen.current = true; setStep('modality') }}
+                className="w-full flex items-center gap-3 min-h-[56px] text-left"
+              >
+                <VideoCamera className="w-6 h-6 text-text-primary" />
+                <span className="flex-1 text-[17px] text-text-primary">Cambiar modalidad</span>
+                <CaretRight className="w-[18px] h-[18px] text-text-tertiary" />
+              </button>
             </div>
+            {motivoProNoOfrece && (
+              <p className="text-[14px] text-danger">{motivoProNoOfrece}</p>
+            )}
 
-            {/* El CTA ya no promete cosas distintas por modalidad: las dos pagan.
-                Decir "Confirmar y reservar" en presencial era literal —reservaba
-                sin cobrar— y por eso confundía. */}
-            <button
-              onClick={handleConfirm}
-              className="btn-primary w-full py-4 rounded-full text-[15px]"
-            >
-              Ir al pago
-            </button>
+            {/* Las dos modalidades pagan: el CTA no promete cosas distintas. */}
+            <BarraContinuar label="Ir al pago" onClick={handleConfirm} disabled={Boolean(motivoProNoOfrece)} />
           </>
         )}
       </div>

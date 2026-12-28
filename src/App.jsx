@@ -55,6 +55,7 @@ import PatientProfile from './pages/patient/Profile'
 import PatientInvitar from './pages/patient/Invitar'
 import { referralService } from './services/referralService'
 import PatientAgregarTarjeta from './pages/patient/AgregarTarjeta'
+import PatientPagarTarjeta from './pages/patient/PagarTarjeta'
 import OnDemand from './pages/patient/OnDemand'
 import Emergency from './pages/patient/Emergency'
 
@@ -575,6 +576,16 @@ export default function App() {
           <RequireRole profile={profile} allowed={['patient']}>
             <RequireOnboarding profile={profile}>
               <PatientAgregarTarjeta profile={profile} />
+            </RequireOnboarding>
+          </RequireRole>
+        } />
+
+        {/* Cobro con tarjeta nueva para la app mobile (WebView): no cobra, devuelve
+            el token por postMessage. Ver pages/patient/PagarTarjeta.jsx. */}
+        <Route path="/paciente/pagar-tarjeta" element={
+          <RequireRole profile={profile} allowed={['patient']}>
+            <RequireOnboarding profile={profile}>
+              <PatientPagarTarjeta profile={profile} />
             </RequireOnboarding>
           </RequireRole>
         } />

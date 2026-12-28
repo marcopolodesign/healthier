@@ -85,3 +85,49 @@ test('sin tarjetas guardadas el formulario arranca abierto', () => {
 test('guardar la tarjeta se ofrece después de pagar', () => {
   assert.ok(confirmado.includes("navigate('/paciente/agregar-tarjeta')") && confirmado.includes('Guardar una tarjeta para la próxima'))
 })
+
+// 4. (2026-12-27) Rediseño de la reserva y el pago: con tarjeta nueva el botón
+//    "Pagar $X" es de la pantalla, fijo al pie, y envía el Brick con el
+//    controlador (`hidePaymentButton` + `getFormData`). Y la página para la app
+//    (`/paciente/pagar-tarjeta`) NO cobra: sólo devuelve el token.
+const holder = fs.readFileSync(new URL('../src/components/payment/MPCardHolder.jsx', import.meta.url), 'utf8')
+const pagarTarjeta = fs.readFileSync(new URL('../src/pages/patient/PagarTarjeta.jsx', import.meta.url), 'utf8')
+const app = fs.readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+const layout = fs.readFileSync(new URL('../src/layouts/PatientMobileLayout.jsx', import.meta.url), 'utf8')
+
+test('el Brick puede ocultar su botón y se envía con getFormData', () => {
+  assert.ok(/hidePaymentButton: Boolean\(inicial\?\.botonPropio\)/.test(holder), 'falta hidePaymentButton ligado a botonPropio')
+  assert.ok(/getFormData\(\)/.test(holder), 'el envío propio no pide los datos al controlador del Brick')
+  assert.ok(/enviar\(\)/.test(holder), 'MPCardHolder no expone enviar() por ref')
+})
+
+test('con tarjeta nueva el botón fijo de la pantalla es el que envía', () => {
+  assert.ok(/botonPropio/.test(src) && /enviarTarjetaNueva\(\)/.test(src), 'PaymentPage no envía el Brick con su propio botón')
+  assert.ok(/sticky bottom-0/.test(src), 'el botón de pagar con tarjeta nueva no queda fijo al pie')
+  assert.ok(/Pagar \$\{pesos\(chargeAmount\)\}/.test(src), 'el botón fijo no dice "Pagar $monto"')
+  assert.ok(/enviarTarjetaNueva/.test(selector) && /botonPropio=\{botonPropio\}/.test(selector))
+})
+
+test('/paciente/pagar-tarjeta no cobra y manda sólo el token por postMessage', () => {
+  assert.ok(!/createPayment|mp-payment|callEdgeFunction/.test(pagarTarjeta.replace(/\/\*[\s\S]*?\*\//g, '')), 'la página de la app cobra: debe devolver el token y nada más')
+  for (const tipo of ['card-charge-token', 'card-charge-cancel', 'card-charge-error']) {
+    assert.ok(pagarTarjeta.includes(`'${tipo}'`), `falta el mensaje ${tipo}`)
+  }
+  for (const campo of ['cardToken', 'paymentMethodId', 'payerEmail', 'payerDocType', 'payerDocNumber', 'lastFour', 'cardBrand']) {
+    assert.ok(new RegExp(`${campo}:`).test(pagarTarjeta), `el mensaje no lleva ${campo}`)
+  }
+  assert.ok(/mode="charge"/.test(pagarTarjeta) && /window\.ReactNativeWebView\?\.postMessage/.test(pagarTarjeta))
+  assert.ok(!/cardNumber|card_number/.test(pagarTarjeta), 'la página no debe tocar el número de tarjeta')
+  assert.ok(/path="\/paciente\/pagar-tarjeta"/.test(app), 'falta la ruta /paciente/pagar-tarjeta')
+})
+
+test('pago y turno confirmado no muestran la barra inferior', () => {
+  for (const ruta of ['/paciente/pago', '/paciente/pagar', '/paciente/turno-confirmado']) {
+    assert.ok(layout.includes(`'${ruta}'`), `${ruta} muestra la barra de navegación`)
+  }
+})
+
+test('agregar tarjeta embebida sigue avisando card-saved a la app', () => {
+  const agregar = fs.readFileSync(new URL('../src/pages/patient/AgregarTarjeta.jsx', import.meta.url), 'utf8')
+  assert.ok(agregar.includes("type: 'card-saved'") && agregar.includes("params.get('embed') === '1'"))
+})

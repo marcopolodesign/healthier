@@ -97,6 +97,13 @@
   --color-coral: #E8927C;
   --color-lavender: #9B8EC4;
 
+  /* Pago y reserva (Felipe, 2026-12-27): degradé de las fichas y marca Mastercard */
+  --color-ficha-base: #EEF4EC;
+  --color-ficha-lima: #D7E9B8;
+  --color-ficha-verde-texto: #4F7F5E;
+  --color-mastercard-rojo: #EB001B;
+  --color-mastercard-naranja: #F79E1B;
+
   /* Border colors */
   --color-border-default: #D8D4CE;
   /* Borde casi invisible para tarjetas sobre el fondo beige (Mateo, 2026-09-23). */
@@ -199,6 +206,31 @@
     padding-left: max(1.5rem, calc((100% - 60rem) / 2));
     padding-right: max(1.5rem, calc((100% - 60rem) / 2));
   }
+}
+
+/* Ficha con degradé (reserva, pago, turno confirmado). Lima a un lado, verde al
+   otro, y se funde a blanco hacia abajo. `-inversa` cambia de lado. */
+@utility ficha-degrade {
+  background-color: var(--color-ficha-base);
+  background-image:
+    linear-gradient(to bottom, transparent 35%, #fff 100%),
+    radial-gradient(110% 100% at 100% 0%, rgb(124 179 139 / 0.6), transparent 65%),
+    radial-gradient(90% 90% at 0% 0%, var(--color-ficha-lima), transparent 70%);
+}
+@utility ficha-degrade-inversa {
+  background-color: var(--color-ficha-base);
+  background-image:
+    linear-gradient(to bottom, transparent 35%, #fff 100%),
+    radial-gradient(110% 100% at 0% 0%, rgb(124 179 139 / 0.6), transparent 65%),
+    radial-gradient(90% 90% at 100% 0%, var(--color-ficha-lima), transparent 70%);
+}
+
+/* Columna del flujo de pago: una sola columna centrada de 480 px en escritorio. */
+@utility pago-columna {
+  width: 100%;
+  max-width: 30rem;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 @utility btn-primary {

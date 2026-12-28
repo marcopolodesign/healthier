@@ -23,9 +23,13 @@
  *   onSuccess   {(cardData) => void} 'save' mode: { cardToken, payerEmail, payerDocType, payerDocNumber, lastFour }.
  *                                    'charge' mode: { cardToken, paymentMethodId, payerEmail }.
  *   onError     {(err) => void}     Called with the error message string
+ *   botonPropio {boolean}           Oculta el botón de envío del Brick (`hidePaymentButton`) para que la
+ *                                   pantalla ponga el suyo, fijo al pie. El envío se dispara por ref con
+ *                                   `enviar()`, que pide los datos al controlador del Brick
+ *                                   (`getFormData`) y sigue por el mismo `onSuccess` que el botón del Brick.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { CardPayment, initMercadoPago } from '@mercadopago/sdk-react'
 import { CheckCircle, Warning } from '@phosphor-icons/react'
 import { mpService } from '../../services/mpService'
@@ -38,15 +42,16 @@ import { MP_MONTO_MINIMO_ARS, MP_MONTO_TOKENIZACION_ARS } from '../../lib/mercad
 // brand       : #7CB38B   (--color-brand / sage)
 // border      : #D8D4CE   (--color-border-default)
 
-export default function MPCardHolder({
+const MPCardHolder = forwardRef(function MPCardHolder({
   publicKey,
   amount = MP_MONTO_MINIMO_ARS,
   payerEmail = '',
   submitLabel = 'Guardar tarjeta',
   mode = 'save',
+  botonPropio = false,
   onSuccess,
   onError,
-}) {
+}, ref) {
   const [brickReady, setBrickReady] = useState(false)
   const [saving, setSaving] = useState(false)
   /**
@@ -112,7 +117,7 @@ export default function MPCardHolder({
    */
   const inicialRef = useRef(null)
   if (publicKey && !inicialRef.current) {
-    inicialRef.current = { amount: montoBrick, payerEmail, submitLabel }
+    inicialRef.current = { amount: montoBrick, payerEmail, submitLabel, botonPropio }
   }
   const inicial = inicialRef.current
 
@@ -156,6 +161,9 @@ export default function MPCardHolder({
         // apruebe más — ver payer.identification en mp-payment.
         payerDocType: cardFormData.payer?.identification?.type ?? null,
         payerDocNumber: cardFormData.payer?.identification?.number ?? null,
+        // Sólo informativos (nunca el número): los usa la app para mostrar la tarjeta usada.
+        lastFour: additionalData?.lastFourDigits ?? null,
+        cardBrand: cardFormData.payment_method_id ?? null,
       })
       return
     }
@@ -200,6 +208,36 @@ export default function MPCardHolder({
   const submitRef = useRef(handleSubmit)
   submitRef.current = handleSubmit
 
+  /**
+   * Envío desde el botón de la pantalla (`botonPropio`). Con `hidePaymentButton`
+   * el Brick no llama a `onSubmit`: los datos se piden al controlador. Si el
+   * formulario está incompleto o inválido, `getFormData` rechaza y el Brick
+   * marca sus propios campos con error; acá sólo se devuelve `false` para que la
+   * pantalla no muestre "Procesando".
+   */
+  const enviandoRef = useRef(false)
+  useImperativeHandle(ref, () => ({
+    async enviar() {
+      const ctrl = typeof window !== 'undefined' ? window.cardPaymentBrickController : null
+      if (!ctrl || enviandoRef.current) return false
+      enviandoRef.current = true
+      try {
+        const formData = await ctrl.getFormData()
+        if (!formData?.token) return false
+        let adicional = null
+        try { adicional = await ctrl.getAdditionalData() } catch { /* sólo suma lastFour */ }
+        await submitRef.current(formData, adicional ?? undefined)
+        return true
+      } catch (err) {
+        // Validación del Brick (campos vacíos o inválidos): ya los pintó en rojo.
+        console.warn('[MPCardHolder] getFormData rechazó:', err?.message ?? err)
+        return false
+      } finally {
+        enviandoRef.current = false
+      }
+    },
+  }), [])
+
   // Memoised to prevent brick re-mount on parent re-renders — ver `inicialRef`.
   const cardBrick = useMemo(
     () => (
@@ -214,6 +252,7 @@ export default function MPCardHolder({
           },
           visual: {
             hideFormTitle: true,
+            hidePaymentButton: Boolean(inicial?.botonPropio),
             texts: {
               formSubmit: inicial?.submitLabel ?? submitLabel,
             },
@@ -222,6 +261,8 @@ export default function MPCardHolder({
                 // Map to Healthier design tokens
                 formBackgroundColor: '#FFFFFF',
                 inputBackgroundColor: '#F6F5F0',
+                borderRadiusMedium: '26px',
+                borderRadiusFull: '26px',
                 textPrimaryColor: '#2D2A26',
                 outlinePrimaryColor: '#7CB38B',   // brand sage
                 outlineSecondaryColor: '#7CB38B',
@@ -339,4 +380,6 @@ export default function MPCardHolder({
       )}
     </div>
   )
-}
+})
+
+export default MPCardHolder
