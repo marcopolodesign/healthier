@@ -79,7 +79,14 @@ test('la tarjeta nueva se cobra directo, sin guardarla antes', () => {
 })
 
 test('sin tarjetas guardadas el formulario arranca abierto', () => {
-  assert.ok(/if \(!data\?\.length\) setAddCardMode\(true\)/.test(selector))
+  // Abierto sin tarjetas y cerrado con tarjetas: así la pantalla no queda en
+  // "tarjeta nueva" con la lista a la vista y sin botón para pagar (2026-12-28).
+  assert.ok(/setAddCardMode\(!data\?\.length\)/.test(selector))
+})
+
+test('si fallan las tarjetas guardadas, la ficha del turno se ve igual', () => {
+  const ramaError = selector.slice(selector.indexOf("setLoadError('No pudimos cargar"), selector.indexOf("setLoadError('No pudimos cargar") + 400)
+  assert.ok(/onTarjetasCargadas\?\.\(0\)/.test(ramaError))
 })
 
 test('guardar la tarjeta se ofrece después de pagar', () => {
@@ -130,4 +137,10 @@ test('pago y turno confirmado no muestran la barra inferior', () => {
 test('agregar tarjeta embebida sigue avisando card-saved a la app', () => {
   const agregar = fs.readFileSync(new URL('../src/pages/patient/AgregarTarjeta.jsx', import.meta.url), 'utf8')
   assert.ok(agregar.includes("type: 'card-saved'") && agregar.includes("params.get('embed') === '1'"))
+})
+
+test('el Brick sólo calla la validación de campos, no la falla del token', () => {
+  assert.ok(!/if \(err\?\.type === 'non_critical'\) return/.test(holder), 'se callan todos los non_critical')
+  assert.ok(/non_critical' && \[[^\]]*'incomplete_fields'/.test(holder))
+  assert.ok(!/\[[^\]]*'card_token_creation_failed'[^\]]*\]\.includes\(err\?\.cause\)\) return/.test(holder))
 })

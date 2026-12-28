@@ -284,7 +284,9 @@ const MPCardHolder = forwardRef(function MPCardHolder({
           // `non_critical` (campos incompletos o inválidos) no es una falla del
           // formulario: el Brick ya marcó cada campo en rojo. Mostrar el cartel
           // genérico —o avisarle a la app de un error— sería decir que se rompió algo.
-          if (err?.type === 'non_critical') return
+          // Sólo la validación de campos: una falla al crear el token o al
+          // pedir las cuotas también llega como non_critical y sí se muestra.
+          if (err?.type === 'non_critical' && ['incomplete_fields', 'invalid_fields', 'missing_required_fields'].includes(err?.cause)) return
           // Only surface user-relevant errors (not transient init noise)
           if (err?.cause !== 'already_initialized') {
             // Decir qué pasó, no "ocurrió un error": los dos casos frecuentes

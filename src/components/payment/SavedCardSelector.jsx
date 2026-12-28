@@ -165,13 +165,18 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
     setLoading(false)
     if (error) {
       setLoadError('No pudimos cargar tus tarjetas guardadas.')
+      // La pantalla espera este aviso para mostrar la ficha del turno: sin él,
+      // un error de red dejaba el pago sin profesional, fecha ni total.
+      onTarjetasCargadas?.(0)
       return
     }
     setCards(data ?? [])
     onTarjetasCargadas?.(data?.length ?? 0)
     // Sin tarjetas guardadas, el formulario ya abierto: el paciente nuevo ve
     // los campos y el botón "Pagar $X" sin tener que buscar "Agregar tarjeta".
-    if (!data?.length) setAddCardMode(true)
+    // Con tarjetas, la lista: también le avisa a la pantalla, que puede venir
+    // con "tarjeta nueva" de antes (créditos que desmontan y remontan esto).
+    setAddCardMode(!data?.length)
     // Auto-select the first card if none is selected and we have cards
     if (!selectedCardId && data?.length > 0) {
       onCardSelected?.(data[0].id)
