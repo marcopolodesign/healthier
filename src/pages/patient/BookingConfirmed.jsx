@@ -6,8 +6,7 @@ import { mpService } from '../../services/mpService'
 import { isActive as puedeEntrarYa } from '../../components/patient/ActiveAppointmentBanner'
 import ComoLlegarCard from '../../components/patient/ComoLlegarCard'
 import { inicialesDe } from '../../lib/format'
-import { partesDelTurno, especialidadLegible, pesos } from '../../components/payment/FichaDeTurno'
-import { useEspecialidades } from '../../hooks/useEspecialidades'
+import { partesDelTurno, pesos } from '../../components/payment/FichaDeTurno'
 
 function buildGoogleCalendarUrl(consultation) {
   if (!consultation?.scheduledAt) return null
@@ -44,7 +43,6 @@ function importeCobrado(consultation) {
 export default function BookingConfirmed({ profile }) {
   const { consultationId } = useParams()
   const navigate = useNavigate()
-  const { porSlug } = useEspecialidades()
   // Guardar la tarjeta es opcional y va DESPUÉS de pagar (el pago es de un
   // solo paso desde 2026-12-25): se ofrece sólo a quien no tiene ninguna.
   const [sinTarjetas, setSinTarjetas] = useState(false)
@@ -64,7 +62,6 @@ export default function BookingConfirmed({ profile }) {
 
   const proName   = consultation?.professional?.fullName ?? '—'
   const proProfile = perfilDelProfesional(consultation)
-  const specialty = especialidadLegible(proProfile?.specialty ?? null, porSlug)
   const proAvatar = consultation?.professional?.avatarUrl ?? null
   const initial   = inicialesDe(proName)
 
@@ -73,7 +70,9 @@ export default function BookingConfirmed({ profile }) {
   const importe   = importeCobrado(consultation)
   const { dia, hora } = partesDelTurno(scheduledAt)
   const fechaLarga = scheduledAt
-    ? new Date(scheduledAt).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
+    ? new Date(scheduledAt)
+        .toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
+        .replace(/^./, c => c.toUpperCase()).replace(',', '')
     : null
 
   /*
@@ -115,14 +114,14 @@ export default function BookingConfirmed({ profile }) {
             <div className="flex-none w-[84px] h-[92px] rounded-[20px] bg-white text-center pt-3.5">
               {loading ? <div className="mx-auto mt-3 h-8 w-10 rounded bg-gray-100 animate-pulse" /> : (
                 <>
-                  <span className="block text-[14px] leading-[18px] font-medium text-ficha-verde-texto capitalize">{dia.split(' ')[1] ?? ''}</span>
+                  <span className="block text-[14px] leading-[18px] font-medium text-ficha-verde-texto">{dia.split(' ')[1] ?? ''}</span>
                   <span className="block text-[40px] leading-[44px] tracking-tight text-text-primary">{dia.split(' ')[0]}</span>
                 </>
               )}
             </div>
             <div className="min-w-0">
               <p className="text-[32px] leading-[38px] tracking-tight text-text-primary">{loading ? '—' : hora}</p>
-              <p className="text-[15px] text-text-secondary capitalize">{loading ? '' : (fechaLarga ?? '—')}</p>
+              <p className="text-[15px] text-text-secondary">{loading ? '' : (fechaLarga ?? '—')}</p>
             </div>
           </div>
 
@@ -136,7 +135,7 @@ export default function BookingConfirmed({ profile }) {
             <div className="flex-1 min-w-0">
               <p className="text-[17px] leading-[22px] text-text-primary truncate">{proName}</p>
               <p className="text-[14px] text-text-secondary truncate">
-                {loading ? '' : [isVideo ? 'Videoconsulta' : 'Presencial', specialty].filter(Boolean).join(' · ')}
+                {loading ? '' : (isVideo ? 'Videoconsulta' : 'Presencial')}
               </p>
             </div>
             {importe && <span className="text-[15px] font-medium text-text-primary flex-shrink-0">{importe}</span>}

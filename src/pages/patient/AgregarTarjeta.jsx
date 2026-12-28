@@ -135,7 +135,7 @@ export default function AgregarTarjeta({ profile }) {
                 )}
               </div>
 
-              <p className="flex items-start gap-2 text-[14px] text-text-secondary px-1">
+              <p className="flex items-start gap-2 text-[13px] text-text-secondary px-1">
                 <LockSimple size={16} className="mt-[2px] shrink-0" />
                 <span>Healthier guarda sólo la marca y los últimos 4 dígitos</span>
               </p>

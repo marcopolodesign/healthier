@@ -42,9 +42,9 @@ function fmtTime(t) {
  * renderiza siempre, deshabilitado hasta que haya algo elegido — así el
  * paciente ve qué le falta hacer en vez de preguntarse dónde está el botón.
  */
-function BarraContinuar({ label, onClick, disabled, hint }) {
+function BarraContinuar({ label, onClick, disabled, hint, className = '' }) {
   return (
-    <div className="sticky bottom-0 -mx-4 px-4 pt-3 pb-4 bg-bg-primary/95 backdrop-blur-sm border-t border-border-default">
+    <div className={`sticky bottom-0 -mx-4 px-4 pt-3 pb-4 bg-bg-primary/95 backdrop-blur-sm border-t border-border-default ${className}`}>
       {hint && disabled && (
         <p className="text-[12px] text-text-tertiary text-center mb-2">{hint}</p>
       )}
@@ -730,7 +730,7 @@ export default function ReservarConsulta({ profile }) {
         )}
       </div>
 
-      <div className="px-4 py-6 pb-32 max-w-lg mx-auto space-y-4">
+      <div className={`px-4 pt-6 max-w-lg mx-auto space-y-4 ${step === 'confirm' ? 'min-h-[calc(100dvh-8rem)] flex flex-col' : 'pb-32 py-6'}`}>
 
         {paramDerivacionId && (
           <div className="rounded-2xl bg-brand-tertiary/10 border border-brand-tertiary/30 px-4 py-3 text-sm text-text-primary">
@@ -1229,7 +1229,7 @@ export default function ReservarConsulta({ profile }) {
             )}
 
             {/* Las dos modalidades pagan: el CTA no promete cosas distintas. */}
-            <BarraContinuar label="Ir al pago" onClick={handleConfirm} disabled={Boolean(motivoProNoOfrece)} />
+            <BarraContinuar label="Ir al pago" onClick={handleConfirm} disabled={Boolean(motivoProNoOfrece)} className="mt-auto" />
           </>
         )}
       </div>
