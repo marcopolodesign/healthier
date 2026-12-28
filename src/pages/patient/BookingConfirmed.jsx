@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { CheckCircle, Calendar, VideoCamera, MapPin, CaretRight, Plus } from '@phosphor-icons/react'
+import { Check, CalendarPlus, CreditCard, VideoCamera } from '@phosphor-icons/react'
 import { consultationsService, perfilDelProfesional } from '../../services/consultationsService'
 import { mpService } from '../../services/mpService'
 import { isActive as puedeEntrarYa } from '../../components/patient/ActiveAppointmentBanner'
 import ComoLlegarCard from '../../components/patient/ComoLlegarCard'
 import { inicialesDe } from '../../lib/format'
+import { partesDelTurno, especialidadLegible, pesos } from '../../components/payment/FichaDeTurno'
+import { useEspecialidades } from '../../hooks/useEspecialidades'
 
 function buildGoogleCalendarUrl(consultation) {
   if (!consultation?.scheduledAt) return null
@@ -21,13 +23,28 @@ function buildGoogleCalendarUrl(consultation) {
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${fmt(start)}/${fmt(end)}&details=${details}`
 }
 
-function SkeletonRow() {
-  return <div className="h-4 w-3/4 bg-gray-100 rounded animate-pulse" />
+/**
+ * Importe efectivamente cobrado: el pago registrado en la base (tarjeta +
+ * créditos), no el precio de lista. Un turno bonificado no tiene pago y se
+ * muestra como tal. Sin pago legible, cae al precio de la reserva.
+ */
+function importeCobrado(consultation) {
+  if (!consultation) return null
+  if (consultation.paymentStatus === 'exempt') return 'Bonificado'
+  const pagos = [].concat(consultation.payment ?? []).filter(Boolean)
+  const valido = pagos.find(p => !['rejected', 'cancelled', 'refunded'].includes(p.status)) ?? null
+  if (valido) {
+    const total = Number(valido.chargedAmount ?? 0) + Number(valido.creditsUsed ?? 0)
+    if (total > 0) return pesos(total)
+  }
+  const precio = consultation.priceAtBooking
+  return precio ? pesos(precio) : null
 }
 
 export default function BookingConfirmed({ profile }) {
   const { consultationId } = useParams()
   const navigate = useNavigate()
+  const { porSlug } = useEspecialidades()
   // Guardar la tarjeta es opcional y va DESPUÉS de pagar (el pago es de un
   // solo paso desde 2026-12-25): se ofrece sólo a quien no tiene ninguna.
   const [sinTarjetas, setSinTarjetas] = useState(false)
@@ -47,21 +64,17 @@ export default function BookingConfirmed({ profile }) {
 
   const proName   = consultation?.professional?.fullName ?? '—'
   const proProfile = perfilDelProfesional(consultation)
-  const specialty = proProfile?.specialty ?? null
+  const specialty = especialidadLegible(proProfile?.specialty ?? null, porSlug)
   const proAvatar = consultation?.professional?.avatarUrl ?? null
   const initial   = inicialesDe(proName)
 
   const scheduledAt = consultation?.scheduledAt
-  const dateStr = scheduledAt
-    ? new Date(scheduledAt).toLocaleString('es-AR', {
-        weekday: 'long', day: 'numeric', month: 'long',
-        hour: '2-digit', minute: '2-digit',
-        timeZone: 'America/Argentina/Buenos_Aires',
-      })
-    : '—'
-
   const isVideo   = consultation?.modality === 'video'
-  const price     = consultation?.priceAtBooking
+  const importe   = importeCobrado(consultation)
+  const { dia, hora } = partesDelTurno(scheduledAt)
+  const fechaLarga = scheduledAt
+    ? new Date(scheduledAt).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
+    : null
 
   /*
    * Una consulta inmediata (on-demand, o videoconsulta con match al momento:
@@ -80,174 +93,129 @@ export default function BookingConfirmed({ profile }) {
   const calUrl    = entrarAhora ? null : buildGoogleCalendarUrl(consultation)
 
   return (
-    /*
-     * El scroll va en el contenedor y el centrado en un hijo `min-h-full`: con
-     * `items-center` directamente sobre el que scrollea, el contenido más alto
-     * que la pantalla se recorta arriba y abajo sin poder llegar a los botones
-     * (pasaba en mobile — los CTAs quedaban tapados por el nav de abajo).
-     * `pb-32` es la separación estándar del nav del paciente.
-     */
     <div className="absolute inset-0 bg-bg-primary overflow-y-auto">
-      <div className="min-h-full flex items-center justify-center px-5 py-10 pb-32">
-        <div className="w-full max-w-sm flex flex-col items-center gap-6">
+      <div className="min-h-full flex flex-col">
+        <div className="flex-1 px-4 pt-10 pb-6 space-y-4 pago-columna">
 
-        {/* Success icon */}
-        <div className="relative">
-          <div className="w-24 h-24 rounded-full flex items-center justify-center shadow-md"
-            style={{ backgroundColor: '#f0f7f3' }}>
-            <CheckCircle className="w-14 h-14 text-brand" weight="fill" />
+          {/* Confirmación, centrada */}
+          <div className="flex flex-col items-center text-center gap-3 pb-2">
+            <div className="w-16 h-16 rounded-full bg-brand text-white flex items-center justify-center">
+              <Check className="w-8 h-8" weight="bold" />
+            </div>
+            <h1 className="font-serif font-normal text-[32px] leading-10 tracking-tight text-text-primary">Turno confirmado</h1>
+            <p className="text-[15px] text-text-secondary">
+              {entrarAhora
+                ? 'Tu consulta empieza ahora — entrá a la sala'
+                : 'Recordatorio antes de la consulta'}
+            </p>
           </div>
-        </div>
 
-        {/* Title */}
-        <div className="text-center">
-          <h1 className="text-[28px] font-black text-text-primary leading-tight tracking-tight">
-            ¡Turno confirmado!
-          </h1>
-          <p className="text-[14px] text-text-secondary mt-1.5">
-            {entrarAhora
-              ? 'Tu consulta empieza ahora — entrá a la sala'
-              : 'Recibirás un recordatorio antes de la consulta'}
-          </p>
-        </div>
-
-        {/* Consultation card */}
-        <div className="w-full bg-white rounded-[24px] border border-border-default shadow-sm p-5 flex flex-col gap-4">
-
-          {/* Professional */}
-          <div className="flex items-center gap-3">
-            {loading ? (
-              <div className="w-14 h-14 rounded-full bg-gray-100 animate-pulse flex-shrink-0" />
-            ) : proAvatar ? (
-              <img src={proAvatar} alt={proName}
-                className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-sm flex-shrink-0" />
-            ) : (
-              <div className="w-14 h-14 rounded-full flex items-center justify-center text-[24px] font-serif text-brand flex-shrink-0"
-                style={{ backgroundColor: 'var(--color-brand-muted)' }}>
-                {initial}
-              </div>
-            )}
-            <div className="flex-1 min-w-0">
-              {loading ? (
-                <div className="flex flex-col gap-1.5"><SkeletonRow /><div className="h-3 w-1/2 bg-gray-100 rounded animate-pulse" /></div>
-              ) : (
+          {/* Día y hora */}
+          <div className="ficha-degrade rounded-3xl p-4 flex items-center gap-4">
+            <div className="flex-none w-[84px] h-[92px] rounded-[20px] bg-white text-center pt-3.5">
+              {loading ? <div className="mx-auto mt-3 h-8 w-10 rounded bg-gray-100 animate-pulse" /> : (
                 <>
-                  <p className="text-[16px] font-bold text-text-primary leading-tight truncate">{proName}</p>
-                  {specialty && <p className="text-[13px] text-text-secondary mt-0.5 truncate">{specialty}</p>}
+                  <span className="block text-[14px] leading-[18px] font-medium text-ficha-verde-texto capitalize">{dia.split(' ')[1] ?? ''}</span>
+                  <span className="block text-[40px] leading-[44px] tracking-tight text-text-primary">{dia.split(' ')[0]}</span>
                 </>
               )}
             </div>
-          </div>
-
-          {/* Divider */}
-          <div className="border-t border-border-default" />
-
-          {/* Date */}
-          <div className="flex items-start gap-3">
-            <Calendar className="w-5 h-5 text-brand flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wide">Fecha y hora</p>
-              {loading ? <SkeletonRow /> : (
-                <p className="text-[14px] font-semibold text-text-primary mt-0.5 capitalize">{dateStr}</p>
-              )}
+            <div className="min-w-0">
+              <p className="text-[32px] leading-[38px] tracking-tight text-text-primary">{loading ? '—' : hora}</p>
+              <p className="text-[15px] text-text-secondary capitalize">{loading ? '' : (fechaLarga ?? '—')}</p>
             </div>
           </div>
 
-          {/* Modality */}
-          <div className="flex items-center gap-3">
-            {isVideo
-              ? <VideoCamera className="w-5 h-5 text-brand flex-shrink-0" />
-              : <MapPin className="w-5 h-5 text-brand flex-shrink-0" />}
-            <div>
-              <p className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wide">Modalidad</p>
-              {loading ? <SkeletonRow /> : (
-                <p className="text-[14px] font-semibold text-text-primary mt-0.5">
-                  {isVideo ? 'Videoconsulta' : 'Presencial'}
-                </p>
-              )}
+          {/* Profesional e importe */}
+          <div className="bg-white rounded-3xl p-4 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-brand/20 flex items-center justify-center">
+              {proAvatar
+                ? <img src={proAvatar} alt={proName} className="w-full h-full object-cover" />
+                : <span className="text-[18px] font-medium text-ficha-verde-texto">{loading ? '' : initial}</span>}
             </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[17px] leading-[22px] text-text-primary truncate">{proName}</p>
+              <p className="text-[14px] text-text-secondary truncate">
+                {loading ? '' : [isVideo ? 'Videoconsulta' : 'Presencial', specialty].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            {importe && <span className="text-[15px] font-medium text-text-primary flex-shrink-0">{importe}</span>}
           </div>
 
-          {/* Price */}
-          {price && (
-            <div className="flex items-center justify-between pt-2 border-t border-border-default">
-              <p className="text-[13px] text-text-secondary font-medium">Honorarios</p>
-              <p className="text-[16px] font-black text-text-primary">${price.toLocaleString('es-AR')}</p>
+          {/* Dónde es y cómo llegar — sólo en un turno presencial */}
+          {!loading && !isVideo && (
+            <ComoLlegarCard
+              consultationId={consultationId}
+              address={proProfile?.address ?? null}
+              latitude={proProfile?.latitude}
+              longitude={proProfile?.longitude}
+            />
+          )}
+
+          {/* Atajos */}
+          {!loading && (calUrl || sinTarjetas) && (
+            <div className="flex gap-2">
+              {calUrl && (
+                <a
+                  href={calUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 min-w-0 bg-white rounded-3xl p-4 flex flex-col gap-3.5"
+                >
+                  <span className="w-10 h-10 rounded-full bg-brand-muted text-ficha-verde-texto flex items-center justify-center">
+                    <CalendarPlus className="w-5 h-5" />
+                  </span>
+                  <span className="text-[17px] leading-[22px] text-text-primary">Agregar a Google Calendar</span>
+                </a>
+              )}
+              {sinTarjetas && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/paciente/agregar-tarjeta')}
+                  className="flex-1 min-w-0 bg-white rounded-3xl p-4 flex flex-col gap-3.5 text-left"
+                >
+                  <span className="w-10 h-10 rounded-full bg-brand-muted text-ficha-verde-texto flex items-center justify-center">
+                    <CreditCard className="w-5 h-5" />
+                  </span>
+                  <span className="text-[17px] leading-[22px] text-text-primary">Guardar una tarjeta para la próxima</span>
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        {/* Dónde es y cómo llegar — sólo tiene sentido en un turno presencial */}
-        {!loading && !isVideo && (
-          <ComoLlegarCard
-            consultationId={consultationId}
-            address={proProfile?.address ?? null}
-            latitude={proProfile?.latitude}
-            longitude={proProfile?.longitude}
-          />
-        )}
-
-        {/* Add to calendar */}
-        {calUrl && !loading && (
-          <a
-            href={calUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 text-[13px] font-bold text-brand hover:text-brand-hover transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Agregar a Google Calendar
-          </a>
-        )}
-
-        {/* CTAs */}
-        <div className="w-full flex flex-col gap-3">
-          {entrarAhora ? (
-            <>
-              {/* La sala de espera, no la videollamada directa: es la que toma la
-                  pre-consulta y avisa al profesional que el paciente ya está. */}
-              <button
-                onClick={() => navigate(`/paciente/sala-espera/${consultationId}`)}
-                className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-full font-bold text-[15px] text-white bg-brand hover:bg-brand-hover transition-all shadow-md active:scale-95"
-              >
-                <VideoCamera className="w-5 h-5" weight="fill" />
-                Entrar a la sala
-              </button>
-              <button
-                onClick={() => navigate('/paciente/consultas')}
-                className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-full font-bold text-[15px] text-brand border-2 border-brand hover:bg-brand/5 transition-all active:scale-95"
-              >
-                <Calendar className="w-5 h-5" />
-                Ver mis turnos
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={() => navigate('/paciente/consultas')}
-                className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-full font-bold text-[15px] text-white bg-brand hover:bg-brand-hover transition-all shadow-md active:scale-95"
-              >
-                <Calendar className="w-5 h-5" />
-                Ver mis turnos
-              </button>
-              <button
-                onClick={() => navigate('/paciente/reservar')}
-                className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-full font-bold text-[15px] text-brand border-2 border-brand hover:bg-brand/5 transition-all active:scale-95"
-              >
-                Reservar otro turno
-              </button>
-            </>
-          )}
-          {sinTarjetas && (
-            <button
-              onClick={() => navigate('/paciente/agregar-tarjeta')}
-              className="text-[13px] text-text-secondary underline underline-offset-2 mt-1"
-            >
-              Guardar una tarjeta para la próxima
-            </button>
-          )}
-        </div>
-
+        {/* Acciones fijas al pie */}
+        <div className="sticky bottom-0 mt-auto bg-bg-primary pt-3 pb-6 px-4">
+          <div className="pago-columna flex flex-col items-center gap-1">
+            {entrarAhora ? (
+              <>
+                {/* La sala de espera, no la videollamada directa: es la que toma la
+                    pre-consulta y avisa al profesional que el paciente ya está. */}
+                <button
+                  onClick={() => navigate(`/paciente/sala-espera/${consultationId}`)}
+                  className="w-full h-14 rounded-full text-[17px] font-medium text-white bg-brand hover:bg-brand-hover transition-colors flex items-center justify-center gap-2"
+                >
+                  <VideoCamera className="w-5 h-5" weight="fill" />
+                  Entrar a la sala
+                </button>
+                <button onClick={() => navigate('/paciente/consultas')} className="h-11 text-[17px] font-medium text-text-primary">
+                  Ver mis turnos
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => navigate('/paciente/consultas')}
+                  className="w-full h-14 rounded-full text-[17px] font-medium text-white bg-brand hover:bg-brand-hover transition-colors"
+                >
+                  Ver mis turnos
+                </button>
+                <button onClick={() => navigate('/paciente/reservar')} className="h-11 text-[17px] font-medium text-text-primary">
+                  Reservar otro turno
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

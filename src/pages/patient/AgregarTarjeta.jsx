@@ -22,11 +22,13 @@
  * - En el browser: se comporta como cualquier página del sitio, con su header
  *   y un botón para volver al perfil.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, CheckCircle, LockSimple } from '@phosphor-icons/react'
+import { Check, CircleNotch, LockSimple } from '@phosphor-icons/react'
 import MPCardHolder from '../../components/payment/MPCardHolder'
 import { mpService } from '../../services/mpService'
+import { PagoEncabezado } from '../../components/payment/FichaDeTurno'
+import { brandLabel } from '../../components/payment/cardBrand'
 
 /**
  * Le avisa al contenedor nativo que la tarjeta quedó guardada.
@@ -52,6 +54,8 @@ export default function AgregarTarjeta({ profile }) {
   const [mpPublicKey, setMpPublicKey] = useState(null)
   const [configResuelta, setConfigResuelta] = useState(false)
   const [guardada, setGuardada] = useState(null) // { lastFour, cardBrand }
+  const [guardando, setGuardando] = useState(false)
+  const holderRef = useRef(null)
 
   useEffect(() => {
     mpService.getPaymentPlatformConfig()
@@ -69,6 +73,13 @@ export default function AgregarTarjeta({ profile }) {
     })
   }
 
+  // El botón es de la pantalla (fijo al pie): el Brick no pone el suyo.
+  const guardar = async () => {
+    if (guardando) return
+    setGuardando(true)
+    try { await holderRef.current?.enviar() } finally { setGuardando(false) }
+  }
+
   const volver = () => {
     if (embebido) {
       // En la app el "volver" lo ejecuta el contenedor nativo: acá sólo se
@@ -81,75 +92,79 @@ export default function AgregarTarjeta({ profile }) {
   }
 
   return (
-    <div className="min-h-screen bg-bg-primary flex flex-col">
-      {!embebido && (
-        <header className="flex items-center justify-between px-5 py-4 border-b border-border-default bg-bg-secondary">
-          <button
-            onClick={volver}
-            className="w-10 h-10 rounded-full border border-border-default bg-white shadow-sm flex items-center justify-center hover:bg-bg-primary"
-            aria-label="Volver"
-          >
-            <ArrowLeft className="w-5 h-5 text-text-secondary" />
-          </button>
-          <p className="font-semibold text-[15px] text-text-primary">Añadir tarjeta</p>
-          <div className="w-10" />
-        </header>
-      )}
+    <div className="absolute inset-0 overflow-y-auto bg-bg-primary">
+      <div className="min-h-full flex flex-col">
+        {!embebido && <PagoEncabezado titulo="Agregar tarjeta" onBack={volver} />}
+        {embebido && <div className="pt-4" />}
 
-      <main className="flex-1 w-full max-w-md mx-auto px-5 py-6">
-        {guardada ? (
-          <div className="bg-bg-secondary rounded-2xl border border-border-default shadow-sm p-8 flex flex-col items-center gap-3 text-center">
-            <CheckCircle size={48} weight="fill" className="text-brand" />
-            <p className="text-text-primary font-semibold text-lg">Tarjeta guardada</p>
-            <p className="text-text-secondary text-sm">
-              {guardada.cardBrand ? `${String(guardada.cardBrand).toUpperCase()} ` : ''}
-              terminada en{' '}
-              <span className="font-mono font-semibold text-text-primary">
-                {guardada.lastFour ?? '????'}
+        <div className="flex-1 px-4 pb-6 space-y-4 pago-columna">
+          {guardada ? (
+            <div className="ficha-degrade-inversa rounded-3xl p-5">
+              <span className="w-14 h-14 rounded-full bg-brand text-white flex items-center justify-center">
+                <Check className="w-7 h-7" weight="bold" />
               </span>
-            </p>
-            <button
-              onClick={volver}
-              className="mt-3 px-8 py-3 rounded-full bg-brand text-white font-semibold text-[15px]"
-            >
-              Listo
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="bg-bg-secondary rounded-2xl border border-border-default shadow-sm p-6">
-              {!configResuelta ? (
-                <div className="space-y-3 animate-pulse">
-                  <div className="h-12 bg-bg-primary rounded-xl" />
-                  <div className="h-12 bg-bg-primary rounded-xl" />
-                  <div className="h-12 bg-brand/20 rounded-full" />
-                </div>
-              ) : mpPublicKey ? (
-                <MPCardHolder
-                  publicKey={mpPublicKey}
-                  mode="save"
-                  payerEmail={profile?.email ?? ''}
-                  submitLabel="Guardar tarjeta"
-                  onSuccess={handleSuccess}
-                  onError={() => { /* el Brick ya muestra el motivo adentro */ }}
-                />
-              ) : (
-                <p className="text-sm text-text-secondary text-center py-6">
-                  Guardar tarjetas no está disponible en este momento. Probá de nuevo más tarde.
-                </p>
-              )}
+              <h2 className="font-serif font-normal text-[28px] leading-9 tracking-tight text-text-primary mt-10">Tarjeta guardada</h2>
+              <p className="text-[15px] text-text-secondary mt-1">
+                {brandLabel(guardada.cardBrand)} •••• {guardada.lastFour ?? '????'}
+              </p>
             </div>
+          ) : (
+            <>
+              <div className="bg-white rounded-3xl p-4">
+                {!configResuelta ? (
+                  <div className="space-y-3 animate-pulse">
+                    <div className="h-[52px] bg-bg-primary rounded-full" />
+                    <div className="h-[52px] bg-bg-primary rounded-full" />
+                    <div className="h-[52px] bg-bg-primary rounded-full" />
+                  </div>
+                ) : mpPublicKey ? (
+                  <MPCardHolder
+                    ref={holderRef}
+                    publicKey={mpPublicKey}
+                    mode="save"
+                    botonPropio
+                    payerEmail={profile?.email ?? ''}
+                    submitLabel="Guardar tarjeta"
+                    onSuccess={handleSuccess}
+                    onError={() => { /* el Brick ya muestra el motivo adentro */ }}
+                  />
+                ) : (
+                  <p className="text-sm text-text-secondary text-center py-6">
+                    Guardar tarjetas no está disponible en este momento. Probá de nuevo más tarde.
+                  </p>
+                )}
+              </div>
 
-            <p className="flex items-start gap-2 text-[12px] text-text-tertiary mt-4 px-1">
-              <LockSimple size={14} weight="fill" className="mt-[2px] shrink-0" />
-              <span>
-                Los datos de tu tarjeta se procesan directamente con Mercado Pago. Healthier
-                solo guarda la marca y los últimos 4 dígitos.
-              </span>
-            </p>
-          </>
-        )}
-      </main>
+              <p className="flex items-start gap-2 text-[14px] text-text-secondary px-1">
+                <LockSimple size={16} className="mt-[2px] shrink-0" />
+                <span>Healthier guarda sólo la marca y los últimos 4 dígitos</span>
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="sticky bottom-0 mt-auto bg-bg-primary pt-3 pb-6 px-4">
+          <div className="pago-columna">
+            {guardada ? (
+              <button
+                onClick={volver}
+                className="w-full h-14 rounded-full text-[17px] font-medium text-white bg-brand hover:bg-brand-hover transition-colors"
+              >
+                Listo
+              </button>
+            ) : (
+              <button
+                onClick={guardar}
+                disabled={guardando || !mpPublicKey}
+                className="w-full h-14 rounded-full text-[17px] font-medium text-white bg-brand hover:bg-brand-hover disabled:bg-border-default disabled:text-text-tertiary transition-colors flex items-center justify-center gap-2"
+              >
+                {guardando && <CircleNotch className="w-5 h-5 animate-spin" />}
+                {guardando ? 'Guardando...' : 'Guardar tarjeta'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

@@ -8,7 +8,7 @@ import { PharmacyCartProvider } from '../context/PharmacyCartContext'
 import PharmacyCartSheet from '../components/patient/PharmacyCartSheet'
 import NecesitasRecetaSheet from '../components/patient/NecesitasRecetaSheet'
 
-const HIDE_NAV_PREFIXES = ['/paciente/sos', '/paciente/ondemand', '/paciente/videollamada', '/paciente/reservar', '/paciente/sala-espera', '/paciente/consulta/review', '/paciente/fastpass', '/paciente/camino']
+const HIDE_NAV_PREFIXES = ['/paciente/sos', '/paciente/ondemand', '/paciente/videollamada', '/paciente/reservar', '/paciente/pago', '/paciente/pagar', '/paciente/turno-confirmado', '/paciente/sala-espera', '/paciente/consulta/review', '/paciente/fastpass', '/paciente/camino']
 
 // SPA client-side navigation doesn't trigger GTM page views on its own —
 // fire section_view manually for the 5 sections in Henry's (Hyppo) tracking

@@ -27,17 +27,27 @@
  *                                           parent should hide its own "Confirmar y Pagar" button while
  *                                           true, since the new-card Brick has its own submit button.
  *
+ *   variante            {'lista'?}          Pago de turno rediseñado (Felipe, 2026-12-27): las tarjetas en una
+ *                                           lista blanca con el código de seguridad adentro y "Usar otra tarjeta"
+ *                                           con flecha; sin borrar tarjetas (eso vive en Perfil). Sin esta prop,
+ *                                           el aspecto de siempre.
+ *   botonPropio         {boolean}           Con `variante="lista"`: el Brick de tarjeta nueva sin botón propio,
+ *                                           se envía con `enviarTarjetaNueva()` desde un botón fijo de la pantalla.
+ *   onTarjetasCargadas  {(cantidad) => void} Avisa cuántas tarjetas guardadas hay cuando termina de cargar.
+ *
  * Imperative handle (via ref) — used by the parent's "Confirmar y Pagar"
  * button when a SAVED card is selected:
  *   getSavedCardCharge() → Promise<{ cardToken, paymentMethodId, payerEmail, savedCardId }>
  *   Throws a user-readable Error if the CVV is missing/invalid or tokenization fails.
  */
 
-import React, { forwardRef, useEffect, useState, useCallback, useImperativeHandle } from 'react'
+import React, { forwardRef, useEffect, useState, useCallback, useImperativeHandle, useRef } from 'react'
 import {
   CreditCard,
   Plus,
   Trash,
+  Check,
+  CaretRight,
   CheckCircle,
   Warning,
   SpinnerGap,
@@ -47,6 +57,7 @@ import { loadMercadoPago } from '@mercadopago/sdk-js'
 import { mpService } from '../../services/mpService'
 import MPCardHolder from './MPCardHolder'
 import { brandLabel } from './cardBrand'
+import { LogoMarca } from './FichaDeTurno'
 
 // ── Single card row ───────────────────────────────────────────────────────────
 function CardRow({ card, selected, onSelect, onDelete, deleting, disabled, sinBorde = false }) {
@@ -125,7 +136,11 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
   onAddCardModeChange,
   etiquetaPagar = null,
   compacto = false,
+  variante = null,
+  botonPropio = false,
+  onTarjetasCargadas,
 }, ref) {
+  const holderRef = useRef(null)
   const [cards, setCards] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
@@ -153,6 +168,7 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
       return
     }
     setCards(data ?? [])
+    onTarjetasCargadas?.(data?.length ?? 0)
     // Sin tarjetas guardadas, el formulario ya abierto: el paciente nuevo ve
     // los campos y el botón "Pagar $X" sin tener que buscar "Agregar tarjeta".
     if (!data?.length) setAddCardMode(true)
@@ -199,12 +215,18 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
 
   // ── New card — charged directly with the Brick's own single-use token ─────
   const handleNewCardCharge = (chargeInfo) => {
-    setAddCardMode(false)
+    // En la variante nueva el formulario queda abierto: si el cobro falla, el
+    // paciente reintenta con lo que ya cargó en vez de volver a tipearlo.
+    if (variante !== 'lista') setAddCardMode(false)
     onNewCardCharge?.(chargeInfo)
   }
 
   // ── Imperative API for the parent's "Confirmar y Pagar" button ────────────
   useImperativeHandle(ref, () => ({
+    /** Envía la tarjeta nueva desde el botón de la pantalla (`botonPropio`). */
+    enviarTarjetaNueva: () => holderRef.current?.enviar() ?? Promise.resolve(false),
+    /** Cierra el formulario de tarjeta nueva y vuelve a la lista de guardadas. */
+    cerrarTarjetaNueva: () => setAddCardMode(false),
     async getSavedCardCharge() {
       const card = cards.find((c) => c.id === selectedCardId)
       if (!card) throw new Error('Seleccioná una tarjeta guardada.')
@@ -302,6 +324,93 @@ const SavedCardSelector = forwardRef(function SavedCardSelector({
             Reintentar
           </button>
         </div>
+      </div>
+    )
+  }
+
+  if (variante === 'lista') {
+    if (showAddCard) {
+      return publicKey ? (
+        <MPCardHolder
+          ref={holderRef}
+          publicKey={publicKey}
+          amount={amount ?? undefined}
+          mode="charge"
+          botonPropio={botonPropio}
+          payerEmail={payerEmail}
+          submitLabel={etiquetaPagar ?? (amount ? `Pagar $${amount.toLocaleString('es-AR')}` : 'Pagar')}
+          onSuccess={handleNewCardCharge}
+          onError={(err) => { console.error('[SavedCardSelector] new card error:', err) }}
+        />
+      ) : (
+        <div className="flex items-start gap-2 bg-danger-muted rounded-2xl px-4 py-3">
+          <Warning size={18} weight="fill" className="text-danger mt-0.5 shrink-0" />
+          <p className="text-sm text-text-secondary">El método de pago con tarjeta no está disponible en este momento.</p>
+        </div>
+      )
+    }
+    return (
+      <div>
+        <div className="bg-white rounded-3xl px-4 py-1 divide-y divide-border-subtle">
+          {cards.map((card) => {
+            const elegida = card.id === selectedCardId
+            return (
+              <div key={card.id} className="py-3">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onCardSelected?.(card.id)}
+                  className="w-full flex items-center gap-3 text-left disabled:opacity-60"
+                >
+                  <LogoMarca marca={card.cardBrand} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[17px] leading-[22px] text-text-primary truncate">{brandLabel(card.cardBrand)}</span>
+                    <span className="block text-[14px] text-text-secondary">•••• {card.lastFour ?? '????'}</span>
+                  </span>
+                  {elegida && (
+                    <span className="w-[22px] h-[22px] rounded-full bg-brand text-white grid place-items-center shrink-0">
+                      <Check size={13} weight="bold" />
+                    </span>
+                  )}
+                </button>
+                {elegida && (
+                  <div className="mt-3">
+                    <label htmlFor="cvv-tarjeta-guardada" className="block text-[15px] text-text-primary mb-1.5">
+                      Código de seguridad
+                    </label>
+                    <input
+                      id="cvv-tarjeta-guardada"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={cvv}
+                      disabled={disabled}
+                      onChange={(e) => { setCvv(e.target.value.replace(/\D/g, '')); setCvvError(null) }}
+                      placeholder="•••"
+                      className="w-full h-[52px] px-[18px] rounded-full bg-bg-primary text-[16px] font-mono tracking-widest outline-none disabled:opacity-50"
+                    />
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setAddCardMode(true)}
+            className="w-full flex items-center gap-3 min-h-[52px] py-2 text-left disabled:opacity-50"
+          >
+            <Plus size={20} className="text-text-primary" />
+            <span className="flex-1 text-[17px] text-text-primary">Usar otra tarjeta</span>
+            <CaretRight size={18} className="text-text-tertiary" />
+          </button>
+        </div>
+        {cvvError && (
+          <div className="flex items-start gap-2 bg-danger-muted rounded-2xl px-3 py-2 mt-3">
+            <Warning size={16} weight="fill" className="text-danger mt-0.5 shrink-0" />
+            <p className="text-xs text-danger">{cvvError}</p>
+          </div>
+        )}
       </div>
     )
   }
