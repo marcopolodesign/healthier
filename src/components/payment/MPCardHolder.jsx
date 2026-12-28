@@ -264,8 +264,10 @@ const MPCardHolder = forwardRef(function MPCardHolder({
                 borderRadiusMedium: '26px',
                 borderRadiusFull: '26px',
                 textPrimaryColor: '#2D2A26',
-                outlinePrimaryColor: '#7CB38B',   // brand sage
-                outlineSecondaryColor: '#7CB38B',
+                // Con el botón propio (diseño nuevo) los campos van sin contorno: del
+                // color del fondo del campo. Con el botón del Brick, como siempre.
+                outlinePrimaryColor: inicial?.botonPropio ? '#F6F5F0' : '#7CB38B',   // brand sage
+                outlineSecondaryColor: inicial?.botonPropio ? '#F6F5F0' : '#7CB38B',
                 fontSizeMedium: '16px',
                 fontSizeSmall: '14px',
                 inputVerticalPadding: '14px',
@@ -279,6 +281,10 @@ const MPCardHolder = forwardRef(function MPCardHolder({
         onReady={() => setBrickReady(true)}
         onError={(err) => {
           console.error('[MPCardHolder] brick error:', err)
+          // `non_critical` (campos incompletos o inválidos) no es una falla del
+          // formulario: el Brick ya marcó cada campo en rojo. Mostrar el cartel
+          // genérico —o avisarle a la app de un error— sería decir que se rompió algo.
+          if (err?.type === 'non_critical') return
           // Only surface user-relevant errors (not transient init noise)
           if (err?.cause !== 'already_initialized') {
             // Decir qué pasó, no "ocurrió un error": los dos casos frecuentes
