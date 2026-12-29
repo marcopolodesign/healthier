@@ -34,6 +34,7 @@ const PANTALLAS = [
   ['/landing/sin-cobertura-medica', 'Landing sin cobertura médica'],
   ['/landing/medico-online', 'Landing médico online'],
   ['/landing/profesionales', 'Landing profesionales'],
+  ['/landing/consulta-online', 'Landing consulta online'],
   ['/r/:codigo', 'Link de referido'],
   ['/guia', 'Guía de uso'],
   ['/guia/:x', 'Guía de uso'],
