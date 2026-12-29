@@ -9,6 +9,7 @@ import { CompanyLogo } from '../../components/common/CompanyLogo'
 import { LandingFooter } from '../../components/landing/LandingFooter'
 import { AnimatedHeadline } from '../../components/landing/AnimatedHeadline'
 import { AppDownload } from '../../components/landing/AppDownload'
+import { ProfesionalesHeroC } from '../../components/landing/ProfesionalesHeroC'
 import { captureUtms } from '../../lib/utms'
 
 const FEATURES = [
@@ -53,14 +54,20 @@ const STATS = [
 
 export default function LandingProfesionales() {
   useEffect(() => { captureUtms() }, [])
-  // Kontext (prueba A/B del título): `?kv=b` muestra la versión B (la pone el script de Kontext sólo a quien le toca).
-  const versionB = new URLSearchParams(useLocation().search).get('kv') === 'b'
+  // Kontext (prueba de versiones): la pone el script de Kontext sólo a quien le toca; sin parámetro se ve la de siempre.
+  //   `?kv=b` → mismo hero con el título «Sumá tu consulta a Healthier».
+  //   `?kv=c` → primera pantalla nueva (ProfesionalesHeroC); el resto de la página no cambia.
+  const kv = new URLSearchParams(useLocation().search).get('kv')
+  const versionB = kv === 'b'
+  const versionC = kv === 'c'
 
   return (
     <div className="min-h-screen bg-white">
 
+      {versionC && <ProfesionalesHeroC />}
+
       {/* Navbar */}
-      <nav className="fixed top-0 inset-x-0 z-50 bg-[#26331F]/95 backdrop-blur border-b border-white/10 rounded-b-3xl">
+      {!versionC && <nav className="fixed top-0 inset-x-0 z-50 bg-[#26331F]/95 backdrop-blur border-b border-white/10 rounded-b-3xl">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link to="/"><CompanyLogo size="sm" inverted /></Link>
           <div className="flex items-center gap-3">
@@ -72,10 +79,10 @@ export default function LandingProfesionales() {
             </Link>
           </div>
         </div>
-      </nav>
+      </nav>}
 
       {/* Hero — full-bleed photo background, animated headline, dark overlay for legibility */}
-      <section className="relative overflow-hidden bg-[#26331F] pt-40 pb-28 px-4 sm:px-6 rounded-t-3xl">
+      {!versionC && <section className="relative overflow-hidden bg-[#26331F] pt-40 pb-28 px-4 sm:px-6 rounded-t-3xl">
         <img
           src="/images/landing/pro-hero-remote.jpg"
           alt=""
@@ -110,7 +117,7 @@ export default function LandingProfesionales() {
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* Feature sections — alternating image/text, Tandem product-page style */}
       <section id="funcionalidades" className="py-24 px-4 sm:px-6 bg-white rounded-t-3xl">

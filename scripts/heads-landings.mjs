@@ -19,12 +19,18 @@ export const LANDINGS = {
     titulo: 'Médico online — Healthier',
     descripcion: 'Elegí médico, mirá el precio y reservá en minutos. Consultas online con profesionales verificados y receta digital.',
   },
+  // Prueba de Kontext (pacientes, anuncio «Sin obra social. Sin cuotas. Sin vueltas.»). Mientras sea prueba: sin indexar y fuera del sitemap.
+  '/landing/consulta-online': {
+    titulo: 'Consulta médica online — Healthier',
+    descripcion: 'Sin obra social y sin cuotas: pagás solo cuando consultás. Un profesional verificado por videollamada y la receta electrónica en la app.',
+    noindex: true,
+  },
 }
 
 const SITIO = 'https://www.healthier.com.ar'
 const escaparAtributo = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-export function htmlDeLanding(html, ruta, { titulo, descripcion }) {
+export function htmlDeLanding(html, ruta, { titulo, descripcion, noindex = false }) {
   const url = SITIO + ruta
   const t = escaparAtributo(titulo)
   const d = escaparAtributo(descripcion)
@@ -42,5 +48,6 @@ export function htmlDeLanding(html, ruta, { titulo, descripcion }) {
     if (!patron.test(html)) throw new Error(`heads-por-landing: index.html no tiene ${patron} (¿cambió el <head>?)`)
     html = html.replace(patron, () => reemplazo)
   }
+  if (noindex) html = html.replace('</head>', () => '  <meta name="robots" content="noindex" />\n  </head>')
   return html
 }

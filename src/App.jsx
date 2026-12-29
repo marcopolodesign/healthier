@@ -30,6 +30,7 @@ import LandingPediatria from './pages/landing/Pediatria'
 import LandingSinCoberturaMedica from './pages/landing/SinCoberturaMedica'
 import LandingMedicoOnline from './pages/landing/MedicoOnline'
 import LandingProfesionales from './pages/landing/Profesionales'
+import LandingConsultaOnline from './pages/landing/ConsultaOnline'
 import Login from './pages/auth/Login'
 import AccesoFamiliar from './pages/auth/AccesoFamiliar'
 import Register from './pages/auth/Register'
@@ -469,6 +470,7 @@ export default function App() {
         <Route path="/landing/sin-cobertura-medica" element={<LandingSinCoberturaMedica />} />
         <Route path="/landing/medico-online"   element={<LandingMedicoOnline />} />
         <Route path="/landing/profesionales"   element={<LandingProfesionales />} />
+        <Route path="/landing/consulta-online" element={<LandingConsultaOnline />} />
         {/* /terminos y /privacidad NO son rutas de la SPA: son HTML estáticos
             (public/terminos.html, public/privacidad.html) servidos por vercel.json,
             legibles sin JS para el revisor de Google. Se linkean con <a>, no con <Link>. */}

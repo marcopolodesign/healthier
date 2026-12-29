@@ -9,6 +9,10 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
+      "source": "/landing/consulta-online",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
       "source": "/:seccion(paciente|profesional|super-admin|admin|farmacia|despacho|r)/:resto*",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }
@@ -18,8 +22,8 @@
     { "source": "/privacidad/", "destination": "/privacidad.html" },
     { "source": "/terminos", "destination": "/terminos.html" },
     { "source": "/terminos/", "destination": "/terminos.html" },
-    { "source": "/landing/:pagina(profesionales|pediatria|sin-cobertura-medica|medico-online)", "destination": "/landing/:pagina.html" },
-    { "source": "/landing/:pagina(profesionales|pediatria|sin-cobertura-medica|medico-online)/", "destination": "/landing/:pagina.html" },
+    { "source": "/landing/:pagina(profesionales|pediatria|sin-cobertura-medica|medico-online|consulta-online)", "destination": "/landing/:pagina.html" },
+    { "source": "/landing/:pagina(profesionales|pediatria|sin-cobertura-medica|medico-online|consulta-online)/", "destination": "/landing/:pagina.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

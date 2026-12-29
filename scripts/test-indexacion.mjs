@@ -40,9 +40,24 @@ test('vercel.json reescribe cada landing a su HTML, antes del fallback de la SPA
   assert.deepEqual(lista.sort(), Object.keys(LANDINGS).map((r) => r.replace('/landing/', '')).sort())
 })
 
-test('el sitemap lista la home y todas las landings', () => {
-  for (const ruta of ['/', ...Object.keys(LANDINGS)]) {
-    assert.ok(sitemap.includes(`<loc>https://www.healthier.com.ar${ruta}</loc>`), `falta ${ruta} en el sitemap`)
+test('el sitemap lista la home y las landings indexables; las de prueba (noindex) no', () => {
+  for (const [ruta, datos] of [['/', {}], ...Object.entries(LANDINGS)]) {
+    const listada = sitemap.includes(`<loc>https://www.healthier.com.ar${ruta}</loc>`)
+    if (datos.noindex) assert.ok(!listada, `${ruta} es de prueba y no va en el sitemap`)
+    else assert.ok(listada, `falta ${ruta} en el sitemap`)
+  }
+})
+
+test('las landings de prueba salen con noindex en el HTML y en el header', () => {
+  const deprueba = Object.entries(LANDINGS).filter(([, d]) => d.noindex)
+  assert.ok(deprueba.length > 0)
+  for (const [ruta, datos] of deprueba) {
+    assert.ok(htmlDeLanding(indexHtml, ruta, datos).includes('<meta name="robots" content="noindex" />'), `${ruta}: meta robots`)
+    const h = vercel.headers.find((x) => x.source === ruta)
+    assert.deepEqual(h?.headers, [{ key: 'X-Robots-Tag', value: 'noindex' }], `${ruta}: X-Robots-Tag`)
+  }
+  for (const [ruta, datos] of Object.entries(LANDINGS).filter(([, d]) => !d.noindex)) {
+    assert.ok(!htmlDeLanding(indexHtml, ruta, datos).includes('name="robots"'), `${ruta}: no debe llevar noindex`)
   }
 })
 
