@@ -10,6 +10,7 @@ import { CompanyLogo } from '../components/common/CompanyLogo'
 import { LandingFooter } from '../components/landing/LandingFooter'
 import { AppDownload } from '../components/landing/AppDownload'
 import { captureUtms } from '../lib/utms'
+import LandingConsultaOnline from './landing/ConsultaOnline'
 
 const SPECIALTIES = [
   { img: '/images/landing/esp-medicina.jpg',      label: 'Medicina General', tint: 'from-brand/25' },
@@ -76,7 +77,10 @@ export default function Landing() {
   useEffect(() => { captureUtms() }, [])
   // Kontext (prueba A/B del título): `?kv=b` muestra la versión B. El parámetro lo pone el script de Kontext sólo a
   // quien le toca la B cuando hay una prueba activa; sin él, la página de siempre. Cualquier otro valor se ignora.
-  const versionB = new URLSearchParams(useLocation().search).get('kv') === 'b'
+  // `?kv=c` muestra la página nueva de pacientes entera (la de /landing/consulta-online), con la misma regla.
+  const kv = new URLSearchParams(useLocation().search).get('kv')
+  const versionB = kv === 'b'
+  if (kv === 'c') return <LandingConsultaOnline />
 
   return (
     <div className="min-h-screen bg-white">

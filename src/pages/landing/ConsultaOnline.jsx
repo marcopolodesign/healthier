@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   ArrowRight, Plus, SealCheck, Microphone, VideoCamera, PhoneDisconnect,
   Pill, ClipboardText, ChartLineUp, FileText,
@@ -49,6 +49,9 @@ function Boveda({ className = '' }) {
 
 export default function LandingConsultaOnline() {
   useEffect(() => { captureUtms() }, [])
+  // Mostrada en la home por Kontext (`/?kv=c`), el logo conserva la versión: sin el parámetro pasaría a la home de siempre en la misma visita.
+  const { pathname, search } = useLocation()
+  const inicio = pathname === '/' ? { pathname: '/', search } : '/'
   const hero = dosAnchos('hero-paciente', 640, 1080)
   const videollamada = dosAnchos('videollamada', 480, 900)
   const inset = dosAnchos('paciente-inset', 240, 400)
@@ -75,7 +78,7 @@ export default function LandingConsultaOnline() {
         <div className="absolute inset-x-0 top-0 bottom-[48%] z-[1] bg-[linear-gradient(rgba(58,56,52,.5),rgba(58,56,52,.62)_72%,transparent)] min-[480px]:bottom-[22%] min-[900px]:bottom-0 min-[900px]:bg-[linear-gradient(rgba(58,56,52,.6),transparent_20%),linear-gradient(90deg,rgba(75,74,70,.8),rgba(75,74,70,.7)_50%,transparent_85%)]" />
 
         <div className={`${COL} relative z-[3] flex h-16 items-center justify-between text-[15px] min-[900px]:h-[84px] min-[900px]:text-base`}>
-          <Link to="/" aria-label="Healthier"><CompanyLogo inverted className="h-auto w-[88px] min-[900px]:w-[112px]" /></Link>
+          <Link to={inicio} aria-label="Healthier"><CompanyLogo inverted className="h-auto w-[88px] min-[900px]:w-[112px]" /></Link>
           <Link to="/login" className="py-3">Iniciar sesión</Link>
         </div>
 
