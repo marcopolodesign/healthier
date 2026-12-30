@@ -91,7 +91,7 @@ export const SEGMENTOS_CONOCIDOS = new Set        ([
   'comision_propia_vigente', 'comisiones_de_profesionales', 'completar-registro',
   'completar_cierre_de_consulta', 'complete-profile', 'complete_patient_rcta_data', 'comprobantes',
   'configuracion', 'confirmed', 'congelar_atribucion_de_referido', 'congelar_codigo_de_referido',
-  'consent', 'consentimientos', 'consulta', 'consulta_cruza_mundos',
+  'consent', 'consentimientos', 'consulta', 'consulta-online', 'consulta_cruza_mundos',
   'consulta_de_emergencia_solo_del_modulo', 'consulta_inmediata_late_al_prender', 'consultas',
   'consultation', 'consultation_arrivals', 'consultation_events', 'consultation_orders',
   'consultation_reassignments', 'consultation_types', 'consultation_validation_codes',

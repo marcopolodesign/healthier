@@ -32,12 +32,12 @@ export function ProfesionalesHeroC() {
         <img
           src={`${IMG}1080.webp`}
           srcSet={`${IMG}640.webp 640w, ${IMG}1080.webp 1080w`}
-          sizes="(min-width: 900px) 900px, 440px"
+          sizes="(min-width: 1752px) calc(50vw + 24px), (min-width: 900px) 900px, 440px"
           width="1080" height="1080"
           alt="Médica atendiendo desde su notebook"
           fetchPriority="high"
           decoding="async"
-          className="absolute -top-[22px] right-0 h-[440px] w-[440px] max-w-none min-[900px]:-right-10 min-[900px]:-top-[60px] min-[900px]:h-[900px] min-[900px]:w-[900px]"
+          className="absolute -top-[22px] right-0 h-[440px] w-[440px] max-w-none min-[441px]:[mask-image:linear-gradient(90deg,transparent,#000_25%)] min-[900px]:[mask-image:none] min-[900px]:-right-10 min-[900px]:-top-[60px] min-[900px]:h-[max(900px,calc(50vw+24px))] min-[900px]:w-[max(900px,calc(50vw+24px))]"
         />
         {/* Oscurece apenas el borde superior para que el texto blanco sobre la foto llegue a contraste AA */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[linear-gradient(rgba(24,33,22,.6),transparent)]" />

@@ -273,7 +273,7 @@ test('src/lib/sentry.js usa las opciones privadas y no habilita replay ni feedba
 // falla en ese repo. Para cambiar el filtro: editá el .ts de la app, generá el .js con
 // `stripTypeScriptTypes(ts, { mode: 'strip' })` (node:module), copialo acá y poné el hash nuevo
 // en los DOS tests.
-const HASH_FILTRO = 'a76e6f850989f378b4becf8f64869b8a30d47dd3a4aebc0bc8d046282fad536c'
+const HASH_FILTRO = 'b7077051425f0dc5b1d474bfa1df53ece8b36cce491172b6ddd604631ce08719'
 test('el filtro de la web coincide con la referencia compartida con la app (hash)', async () => {
   const { createHash } = await import('node:crypto')
   const actual = createHash('sha256').update(readFileSync(join(raiz, 'src/lib/sentryFilter.js'))).digest('hex')

@@ -1,7 +1,7 @@
 // Prueba en pantalla (Playwright) de las dos páginas de la prueba de Kontext:
 //   BASE=http://localhost:4173 node scripts/verificar-landings-kontext-front.mjs [carpeta-de-capturas]
 //   BASE=https://staging.healthier.com.ar PROD=https://www.healthier.com.ar node scripts/verificar-landings-kontext-front.mjs
-// Corre en 390, 1024 y 1440 con los dominios de medición bloqueados (Kontext, Meta, Google, Customer.io, Sentry): no ensucia datos.
+// Corre en 390, 768, 1024, 1440 y 1920 con los dominios de medición bloqueados (Kontext, Meta, Google, Customer.io, Sentry): no ensucia datos.
 // No crea cuentas: sólo navega y hace clic hasta /registro y /registro-profesional.
 // Comprueba: sin desborde horizontal, sin errores de consola, un solo h1, hero con prioridad, preguntas con teclado,
 // clic en cada botón con ?utm_source=prueba (los utm quedan guardados), contraste del texto sobre foto, y que
@@ -15,7 +15,7 @@ const BASE = (process.env.BASE || 'http://localhost:4173').replace(/\/$/, '')
 const PROD = process.env.PROD ? process.env.PROD.replace(/\/$/, '') : null
 const OUT = process.argv[2] || 'capturas-landings-kontext'
 fs.mkdirSync(OUT, { recursive: true })
-const ANCHOS = [390, 1024, 1440]
+const ANCHOS = [390, 768, 1024, 1440, 1920]
 const BLOQUEADOS = /kontext|facebook|fbcdn|google|gstatic|doubleclick|customer\.io|sentry|vercel-insights|vercel-scripts|va\.vercel/i
 const fallas = []
 const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!cond) fallas.push(msg) }
@@ -65,6 +65,18 @@ async function contraste(page, selector, nombre) {
   ok(rr >= (grande ? 3 : 4.5), `contraste ${nombre}: ${rr.toFixed(2)}:1 (fondo más desfavorable)`)
 }
 
+// El botón del hero entra en la primera pantalla y, en escritorio, la foto llega al borde derecho de su contenedor y no deja franja.
+async function heroCompleto(page, href, nombre) {
+  const r = await page.evaluate((h) => {
+    const b = document.querySelector(`header a[href="${h}"]`).getBoundingClientRect()
+    const img = document.querySelector('header img[fetchpriority="high"]')
+    const i = img.getBoundingClientRect(), c = img.parentElement.getBoundingClientRect()
+    return { boton: b.bottom, alto: innerHeight, der: i.right - c.right, izq: i.left - c.left, header: img.parentElement.tagName === 'HEADER' }
+  }, href)
+  ok(r.boton <= r.alto, `${nombre}: el botón del hero entra en la primera pantalla (${Math.round(r.boton)} de ${r.alto})`)
+  if (page.viewportSize().width >= 900) ok(r.der >= -1 && (r.header || r.izq <= 1), `${nombre}: la foto del hero cubre su espacio sin franja`)
+}
+
 const browser = await chromium.launch()
 
 for (const ancho of ANCHOS) {
@@ -78,6 +90,7 @@ for (const ancho of ANCHOS) {
     const page = await abrir(ctx, `${BASE}/landing/consulta-online`, errores)
     await page.screenshot({ path: path.join(OUT, `pacientes-${tag}-pantalla.png`) })
     await page.screenshot({ path: path.join(OUT, `pacientes-${tag}-pagina.png`), fullPage: true })
+    await heroCompleto(page, '/registro', `pacientes ${tag}`)
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `pacientes ${tag}: sin desborde horizontal`)
     ok(await page.locator('h1').count() === 1, `pacientes ${tag}: un solo h1`)
     ok(await page.evaluate(() => [...document.images].every((i) => i.hasAttribute('alt'))), `pacientes ${tag}: todas las imágenes con alt`)
@@ -117,6 +130,7 @@ for (const ancho of ANCHOS) {
     const page = await abrir(ctx, `${BASE}/landing/profesionales?kv=${kv}`, errores)
     await page.screenshot({ path: path.join(OUT, `profesionales-${kv}-${tag}-pantalla.png`) })
     await page.screenshot({ path: path.join(OUT, `profesionales-${kv}-${tag}-pagina.png`), fullPage: true })
+    await heroCompleto(page, '/registro-profesional', `profesionales kv=c ${tag}`)
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `profesionales kv=${kv} ${tag}: sin desborde horizontal`)
     ok(await page.locator('h1').count() === 1, `profesionales kv=${kv} ${tag}: un solo h1`)
     ok(await page.locator('nav.fixed').count() === 0, `profesionales kv=${kv} ${tag}: sin la barra fija de la versión actual`)

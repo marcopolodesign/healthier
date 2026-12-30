@@ -59,19 +59,20 @@ export default function LandingConsultaOnline() {
     <div className="bg-[#FDFCF9] text-[17px] leading-[1.45] text-[#2D2A26] min-[900px]:text-lg">
 
       {/* Primera pantalla */}
-      <header className="relative h-[177.78vw] overflow-hidden bg-[#474641] text-[#F6F5F0] min-[900px]:h-[816px] min-[900px]:bg-[#4b4a46]">
+      <header className="relative h-[177.78vw] overflow-hidden bg-[#474641] text-[#F6F5F0] min-[480px]:h-[620px] min-[900px]:h-[816px] min-[900px]:bg-[#4b4a46]">
+        {/* De 480 a 899px la foto se corre hacia arriba y el alto queda fijo: el botón entra en la primera pantalla y el que trae impreso la foto provisoria (81 % de su alto) queda afuera. */}
         <img
           src={hero.src}
           srcSet={hero.srcSet}
-          sizes="(min-width: 900px) 1000px, 100vw"
+          sizes="(min-width: 1660px) calc(50vw + 170px), (min-width: 900px) 1000px, 100vw"
           width="1080" height="1920"
           alt="Hombre hablando por celular en el sillón de su casa"
           fetchPriority="high"
           decoding="async"
-          className="absolute left-0 top-0 h-full w-full max-w-none object-cover min-[900px]:left-[calc(50%-170px)] min-[900px]:top-[-574px] min-[900px]:h-[1778px] min-[900px]:w-[1000px] min-[900px]:[mask-image:linear-gradient(90deg,transparent,#000_40%)]"
+          className="absolute left-0 top-0 h-full w-full max-w-none object-cover min-[480px]:top-[calc(330px-81.8vw)] min-[480px]:h-[177.78vw] min-[900px]:left-[calc(50%-170px)] min-[900px]:top-[-574px] min-[900px]:h-[1778px] min-[900px]:w-[max(1000px,calc(50vw+170px))] min-[900px]:[mask-image:linear-gradient(90deg,transparent,#000_40%)]"
         />
         {/* Velo para el texto sobre la foto: en escritorio también a la izquierda, donde el título llega a la pared clara (la maqueta lo dejaba en ~1,3:1 a 2,7:1) */}
-        <div className="absolute inset-x-0 top-0 bottom-[48%] z-[1] bg-[linear-gradient(rgba(58,56,52,.5),rgba(58,56,52,.62)_72%,transparent)] min-[900px]:bottom-0 min-[900px]:bg-[linear-gradient(rgba(58,56,52,.6),transparent_20%),linear-gradient(90deg,rgba(75,74,70,.8),rgba(75,74,70,.7)_50%,transparent_85%)]" />
+        <div className="absolute inset-x-0 top-0 bottom-[48%] z-[1] bg-[linear-gradient(rgba(58,56,52,.5),rgba(58,56,52,.62)_72%,transparent)] min-[480px]:bottom-[22%] min-[900px]:bottom-0 min-[900px]:bg-[linear-gradient(rgba(58,56,52,.6),transparent_20%),linear-gradient(90deg,rgba(75,74,70,.8),rgba(75,74,70,.7)_50%,transparent_85%)]" />
 
         <div className={`${COL} relative z-[3] flex h-16 items-center justify-between text-[15px] min-[900px]:h-[84px] min-[900px]:text-base`}>
           <Link to="/" aria-label="Healthier"><CompanyLogo inverted className="h-auto w-[88px] min-[900px]:w-[112px]" /></Link>
@@ -90,8 +91,8 @@ export default function LandingConsultaOnline() {
           </p>
         </div>
 
-        <div className="absolute inset-x-5 top-[calc(145.1vw-9px)] z-[2] min-[900px]:relative min-[900px]:inset-x-auto min-[900px]:top-auto min-[900px]:mx-auto min-[900px]:mt-[34px] min-[900px]:max-w-[1200px] min-[900px]:px-10">
-          <Link to="/registro" className={BTN}>Probá Healthier <ArrowRight size={18} aria-hidden="true" /></Link>
+        <div className="absolute inset-x-5 top-[calc(145.1vw-9px)] z-[2] min-[480px]:relative min-[480px]:inset-x-auto min-[480px]:top-auto min-[480px]:mt-6 min-[480px]:px-5 min-[900px]:mx-auto min-[900px]:mt-[34px] min-[900px]:max-w-[1200px] min-[900px]:px-10">
+          <Link to="/registro" className={`${BTN} min-[480px]:max-w-[320px]`}>Probá Healthier <ArrowRight size={18} aria-hidden="true" /></Link>
           <div className="mt-3 text-[15px] min-[900px]:mt-3.5">Crear la cuenta es gratis.</div>
         </div>
       </header>
