@@ -36,11 +36,23 @@ test('pacientes: todos los botones de alta son links a /registro (el selector de
   assert.match(pacientes, /captureUtms\(\)/)
 })
 
-test('home: ?kv=c muestra la página nueva de pacientes entera y el logo conserva la versión; sin parámetro o con otro valor, la de siempre', () => {
+test('home: ?kv=c muestra la página nueva de pacientes entera; sin parámetro o con otro valor, la de siempre', () => {
   const home = leer('src/pages/Landing.jsx')
   assert.match(home, /if \(kv === 'c'\) return <LandingConsultaOnline \/>/)
   assert.match(home, /const versionB = kv === 'b'/)
-  assert.match(pacientes, /pathname === '\/' \? \{ pathname: '\/', search \} : '\/'/)
+  assert.match(home, /versionKontext\(pathname, search\)/)
+  assert.match(pro, /versionKontext\(pathname, search\)/)
+})
+
+test('la versión se mantiene al volver sin el parámetro (registro → logo → home), por ruta', async () => {
+  const { versionKontext } = await import('../src/lib/kontextVersion.js')
+  assert.equal(versionKontext('/', ''), null)
+  assert.equal(versionKontext('/', '?utm_source=ig&kv=c'), 'c')
+  assert.equal(versionKontext('/', ''), 'c')
+  assert.equal(versionKontext('/landing/profesionales', ''), null)
+  assert.equal(versionKontext('/landing/profesionales/', '?kv=c'), 'c')
+  assert.equal(versionKontext('/landing/profesionales', ''), 'c')
+  assert.equal(versionKontext('/', '?kv=b'), 'b')
 })
 
 test('profesionales: sin parámetro se ve la de hoy; kv=b y kv=c son versiones, cada una con su valor', () => {

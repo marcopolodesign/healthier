@@ -11,6 +11,7 @@ import { AnimatedHeadline } from '../../components/landing/AnimatedHeadline'
 import { AppDownload } from '../../components/landing/AppDownload'
 import { ProfesionalesHeroC } from '../../components/landing/ProfesionalesHeroC'
 import { captureUtms } from '../../lib/utms'
+import { versionKontext } from '../../lib/kontextVersion'
 
 const FEATURES = [
   {
@@ -57,7 +58,8 @@ export default function LandingProfesionales() {
   // Kontext (prueba de versiones): la pone el script de Kontext sólo a quien le toca; sin parámetro se ve la de siempre.
   //   `?kv=b` → mismo hero con el título «Sumá tu consulta a Healthier».
   //   `?kv=c` → primera pantalla nueva (ProfesionalesHeroC); el resto de la página no cambia.
-  const kv = new URLSearchParams(useLocation().search).get('kv')
+  const { pathname, search } = useLocation()
+  const kv = versionKontext(pathname, search)
   const versionB = kv === 'b'
   const versionC = kv === 'c'
 
