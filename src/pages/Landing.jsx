@@ -10,6 +10,7 @@ import { CompanyLogo } from '../components/common/CompanyLogo'
 import { LandingFooter } from '../components/landing/LandingFooter'
 import { AppDownload } from '../components/landing/AppDownload'
 import { captureUtms } from '../lib/utms'
+import { versionKontext } from '../lib/kontextVersion'
 import LandingConsultaOnline from './landing/ConsultaOnline'
 
 const SPECIALTIES = [
@@ -78,7 +79,8 @@ export default function Landing() {
   // Kontext (prueba A/B del título): `?kv=b` muestra la versión B. El parámetro lo pone el script de Kontext sólo a
   // quien le toca la B cuando hay una prueba activa; sin él, la página de siempre. Cualquier otro valor se ignora.
   // `?kv=c` muestra la página nueva de pacientes entera (la de /landing/consulta-online), con la misma regla.
-  const kv = new URLSearchParams(useLocation().search).get('kv')
+  const { pathname, search } = useLocation()
+  const kv = versionKontext(pathname, search)
   const versionB = kv === 'b'
   if (kv === 'c') return <LandingConsultaOnline />
 
